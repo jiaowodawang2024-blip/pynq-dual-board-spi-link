@@ -1,0 +1,12 @@
+*.bit binary
+*.hwh binary
+*.ltx binary
+*.xci binary
+*.bd binary
+*.ipynb text eol=lf
+*.py text eol=lf
+*.tcl text eol=lf
+*.v text eol=lf
+*.xdc text eol=lf
+*.md text eol=lf
+*.sh text eol=lf

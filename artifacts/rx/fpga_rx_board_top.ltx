@@ -1,0 +1,588 @@
+{
+    "ltx_root": {
+        "version": 4,
+        "minor": 0,
+        "ltx_data": [
+            {
+                "name": "EDA_PROBESET",
+                "active": true,
+                "debug_cores": [
+                    {
+                        "type": "XSDB_V3",
+                        "name": "dbg_hub",
+                        "spec": "labtools_xsdbm_v3",
+                        "clk_input_freq_hz": "125000003"
+                    },
+                    {
+                        "type": "ILA_V3",
+                        "name": "u_ila_0",
+                        "spec": "labtools_ila_v6",
+                        "ipName": "ila",
+                        "core_location": {
+                            "user_chain": 1,
+                            "slave_index": 0,
+                            "bscan_switch_index": 0
+                        },
+                        "uuid": "23E7D65A79BC59F7BC47406C1714DFAE",
+                        "pins": [
+                            {
+                                "name": "probe0",
+                                "id": 0,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 0,
+                                "nets": [
+                                    {
+                                        "name": "spi_cs_n_IBUF",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe1",
+                                "id": 1,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 1,
+                                "nets": [
+                                    {
+                                        "name": "spi_sclk_IBUF",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe2",
+                                "id": 2,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 2,
+                                "nets": [
+                                    {
+                                        "name": "spi_mosi_IBUF",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe3",
+                                "id": 3,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 3,
+                                "nets": [
+                                    {
+                                        "name": "spi_miso_OBUF",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe4",
+                                "id": 4,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 4,
+                                "nets": [
+                                    {
+                                        "name": "dbg_rx_valid",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe5",
+                                "id": 5,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 7,
+                                "portIndex": 5,
+                                "nets": [
+                                    {
+                                        "name": "dbg_rx_data",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "dbg_rx_data[7]"
+                                            },
+                                            {
+                                                "name": "dbg_rx_data[6]"
+                                            },
+                                            {
+                                                "name": "dbg_rx_data[5]"
+                                            },
+                                            {
+                                                "name": "dbg_rx_data[4]"
+                                            },
+                                            {
+                                                "name": "dbg_rx_data[3]"
+                                            },
+                                            {
+                                                "name": "dbg_rx_data[2]"
+                                            },
+                                            {
+                                                "name": "dbg_rx_data[1]"
+                                            },
+                                            {
+                                                "name": "dbg_rx_data[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe6",
+                                "id": 6,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 6,
+                                "nets": [
+                                    {
+                                        "name": "dbg_packet_done",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe7",
+                                "id": 7,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 7,
+                                "nets": [
+                                    {
+                                        "name": "dbg_ack_valid",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe8",
+                                "id": 8,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 7,
+                                "portIndex": 8,
+                                "nets": [
+                                    {
+                                        "name": "dbg_ack_data",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "dbg_ack_data[7]"
+                                            },
+                                            {
+                                                "name": "dbg_ack_data[6]"
+                                            },
+                                            {
+                                                "name": "dbg_ack_data[5]"
+                                            },
+                                            {
+                                                "name": "dbg_ack_data[4]"
+                                            },
+                                            {
+                                                "name": "dbg_ack_data[3]"
+                                            },
+                                            {
+                                                "name": "dbg_ack_data[2]"
+                                            },
+                                            {
+                                                "name": "dbg_ack_data[1]"
+                                            },
+                                            {
+                                                "name": "dbg_ack_data[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "VIO_V2",
+                        "name": "u_vio_0",
+                        "spec": "labtools_vio_v3",
+                        "ipName": "vio",
+                        "core_location": {
+                            "user_chain": 1,
+                            "slave_index": 1,
+                            "bscan_switch_index": 0
+                        },
+                        "uuid": "A54DA4D953E355C6BABCA11ABD8CD507",
+                        "pins": [
+                            {
+                                "name": "probe_in0",
+                                "id": 9,
+                                "type": "DATA",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 31,
+                                "portIndex": 0,
+                                "nets": [
+                                    {
+                                        "name": "reg_rd_data",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "reg_rd_data[31]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[30]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[29]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[28]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[27]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[26]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[25]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[24]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[23]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[22]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[21]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[20]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[19]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[18]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[17]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[16]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[15]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[14]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[13]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[12]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[11]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[10]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[9]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[8]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[7]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[6]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[5]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[4]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[3]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[2]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[1]"
+                                            },
+                                            {
+                                                "name": "reg_rd_data[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe_out0",
+                                "id": 10,
+                                "type": "DATA",
+                                "direction": "OUT",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 0,
+                                "nets": [
+                                    {
+                                        "name": "reg_wr_en",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe_out1",
+                                "id": 11,
+                                "type": "DATA",
+                                "direction": "OUT",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 7,
+                                "portIndex": 1,
+                                "nets": [
+                                    {
+                                        "name": "reg_wr_addr",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "reg_wr_addr[7]"
+                                            },
+                                            {
+                                                "name": "reg_wr_addr[6]"
+                                            },
+                                            {
+                                                "name": "reg_wr_addr[5]"
+                                            },
+                                            {
+                                                "name": "reg_wr_addr[4]"
+                                            },
+                                            {
+                                                "name": "reg_wr_addr[3]"
+                                            },
+                                            {
+                                                "name": "reg_wr_addr[2]"
+                                            },
+                                            {
+                                                "name": "reg_wr_addr[1]"
+                                            },
+                                            {
+                                                "name": "reg_wr_addr[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe_out2",
+                                "id": 12,
+                                "type": "DATA",
+                                "direction": "OUT",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 31,
+                                "portIndex": 2,
+                                "nets": [
+                                    {
+                                        "name": "reg_wr_data",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "reg_wr_data[31]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[30]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[29]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[28]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[27]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[26]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[25]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[24]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[23]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[22]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[21]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[20]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[19]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[18]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[17]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[16]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[15]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[14]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[13]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[12]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[11]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[10]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[9]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[8]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[7]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[6]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[5]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[4]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[3]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[2]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[1]"
+                                            },
+                                            {
+                                                "name": "reg_wr_data[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe_out3",
+                                "id": 13,
+                                "type": "DATA",
+                                "direction": "OUT",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 3,
+                                "nets": [
+                                    {
+                                        "name": "reg_rd_en",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe_out4",
+                                "id": 14,
+                                "type": "DATA",
+                                "direction": "OUT",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 7,
+                                "portIndex": 4,
+                                "nets": [
+                                    {
+                                        "name": "reg_rd_addr",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "reg_rd_addr[7]"
+                                            },
+                                            {
+                                                "name": "reg_rd_addr[6]"
+                                            },
+                                            {
+                                                "name": "reg_rd_addr[5]"
+                                            },
+                                            {
+                                                "name": "reg_rd_addr[4]"
+                                            },
+                                            {
+                                                "name": "reg_rd_addr[3]"
+                                            },
+                                            {
+                                                "name": "reg_rd_addr[2]"
+                                            },
+                                            {
+                                                "name": "reg_rd_addr[1]"
+                                            },
+                                            {
+                                                "name": "reg_rd_addr[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+}

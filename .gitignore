@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Simulation
+build/sim/
+simv
+*.vvp
+*.vcd
+*.fst
+*.fsdb
+*.log
+ucli.key
+csrc/
+simv.daidir/
+
+# Vivado
+build/vivado/
+*.jou
+*.str
+*.backup.*
+*.cache/
+*.gen/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.srcs/
+*.xpr
+.Xil/
+
+# Editors and OS
+*.swp
+*~
+.DS_Store
+Thumbs.db
