@@ -53,3 +53,38 @@ register block.
   at `0x48/0x4c/0x50` for `last_test_cycles`, `max_test_cycles`, and
   `over_time_limit_cnt`. RX also decodes the extra slot for map consistency,
   with the current RX top tying it to zero.
+
+### 2026-06-11
+
+- Added TX-only CPU-managed control pulses on `CTRL[7:3]`: build packet, send
+  once, accept packet, retry packet, and drop packet.
+- Added `CFG2[9]` as `cfg_cpu_managed_enable`; existing retry enable remains
+  on `CFG2[8]`.
+- Verified with local Icarus via `sim/run_cpu_managed_sim.sh` and the full
+  `tb_spi_link_two_fpga.v` regression. Both simulations end in `PASS`.
+
+### 2026-06-14
+
+- Extended the shared read mux to expose diagnostic registers at `0x60`,
+  `0x64`, `0x68`, and `0x6c` while preserving the existing low register map.
+- TX now uses high readback slots for CPU-managed buffer level, buffer space,
+  and last response code. RX uses the new slots for committed FIFO level/space
+  plus ACK_COMMIT, BUSY_HOLD, and NACK_DROP software-decision counters.
+- Verified with local Icarus focused ARQ simulation:
+  `IVERILOG=/home/lucas/tools/iverilog/usr/bin/iverilog VVP=/home/lucas/tools/iverilog/usr/bin/vvp ./sim/run_cpu_managed_sim.sh`
+  prints `PASS`.
+- Attempted the full local `sim/run_sim.sh` regression; it was manually
+  terminated after more than six minutes in the long legacy lifecycle case, so
+  it is not recorded as passed for this change.
+- The updated register map was included in the regenerated TX and RX Vivado
+  bitstreams. TX bitgen completed with WNS 8.188 ns / WHS 0.021 ns; RX bitgen
+  completed with WNS 1.278 ns / WHS 0.088 ns. Artifact hashes were refreshed in
+  `artifacts/SHA256SUMS` and verified with `sha256sum -c`.
+
+### 2026-06-14
+
+- Added the explicit CPU-managed response-poll control pulse on `CTRL[8]` and
+  connected it through the TX/RX tops for stop-and-wait ARQ polling.
+- Confirmed the updated map with local Icarus
+  `sim/run_cpu_managed_sim.sh`; clean batch delivery, retry after NACK, and
+  invalid-response/drop cases pass.

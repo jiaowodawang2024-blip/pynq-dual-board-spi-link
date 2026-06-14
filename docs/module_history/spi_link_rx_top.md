@@ -101,3 +101,40 @@ TNS 0.000, WHS 0.056 ns. The generated `fpga_rx_board_top.bit` had md5
   constraints with WNS 1.216 ns, TNS 0.000 ns, and WHS 0.043 ns. The generated
   `fpga_rx_board_top.bit` had md5 `3e03a2177b5c2a26bff58d69bc7cbcca`; the matching
   `fpga_rx_board_top.ltx` was also regenerated.
+- Regenerated the RX Vivado bitstream after replacing implicit 360-packet
+  boundary recovery with explicit run-start/abort/reset lifecycle handling.
+  Vivado 2020.1 `rebuild_rx_bitstream.tcl` completed synthesis and
+  implementation through `write_bitstream` with 0 errors. Routed timing met
+  constraints with WNS 1.278 ns, TNS 0.000 ns, WHS 0.088 ns, and THS 0.000 ns.
+  Routed DRC reported only expected debug/standalone-board warnings:
+  `RTSTAT-10` for debug nets and `ZPS7-1` because the RX debug project does not
+  instantiate PS7.
+- Updated `artifacts/rx/fpga_rx_board_top.bit` and `.ltx`, and copied the RX
+  existing-project rebuild Tcl into `vivado/scripts/rebuild_rx_bitstream.tcl`.
+
+### 2026-06-14
+
+- Continued CPU-managed ARQ integration by using an explicit TX response-poll
+  transfer instead of treating packet send completion as the final ACK/NACK
+  result.
+- Added a registered RX payload output stage between the committed payload FIFO
+  and downstream `rx_payload_*` interface so output data remains stable across
+  ready/valid handshakes while the FIFO read pointer advances.
+- Verified locally with
+  `IVERILOG=/home/lucas/tools/iverilog/usr/bin/iverilog VVP=/home/lucas/tools/iverilog/usr/bin/vvp ./sim/run_cpu_managed_sim.sh`;
+  clean 720-byte batch delivery, NACK/software retry, and invalid-response/drop
+  cases pass.
+- Added CPU-managed diagnostic readbacks for RX committed FIFO level/space and
+  software decision counters. `stat18` counts successful ACK_COMMIT commands;
+  `stat19` packs BUSY_HOLD and NACK_DROP counters.
+- Kept legacy sequence/run tracking active only for non-CPU-managed operation.
+  CPU-managed mode continues to rely on software ACK/NACK/BUSY decisions after
+  header/length/CRC candidate validation.
+- Updated the PYNQ RX AXI-Lite wrapper so committed payload is no longer tied
+  off with `rx_payload_ready=1'b1`; software can read payload status at `0x80`
+  and read/pop bytes at `0x84`.
+- Extended the focused ARQ simulation to cover 4KB RX FIFO backpressure and
+  no-space BUSY response handling. The local Icarus focused run prints `PASS`.
+- Attempted the full local `sim/run_sim.sh` regression; it was manually
+  terminated after more than six minutes in the long legacy lifecycle case, so
+  it is not recorded as passed for this change.

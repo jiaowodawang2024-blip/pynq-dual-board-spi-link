@@ -88,6 +88,48 @@ Fujitsu/VCS `+STRESS_TX_ONLY_RESET` passes 720 TX-only-reset runs with
 
 ## Modification Log
 
+### 2026-06-11
+
+- Added CPU-managed BRAM packet mode alongside the existing automatic test
+  mode. In CPU-managed mode, `tx_packet_builder` writes one packet into an
+  internal 512-byte buffer, the SPI master sends that buffered packet once, and
+  the RTL only reports ACK/NACK/timeout result status.
+- Added software control handshake support for build, send-once, accept,
+  retry, and drop decisions. Retry reuses the buffered packet and does not
+  advance `current_packet_id`; accept/drop releases the buffer and advances to
+  the next packet ID.
+- Extended `STATUS` with packet-ready, result-ready, ACK, NACK, timeout,
+  build-busy, send-busy, and CPU-managed mode bits while preserving the
+  original low busy/done/error/waiting-ACK bits.
+- Verified with `sim/run_cpu_managed_sim.sh` using the local Icarus toolchain:
+  clean ACK/accept, NACK then software retry of the same packet, and
+  timeout/drop all pass.
+- Re-ran the full `tb_spi_link_two_fpga.v` regression with local Icarus. The
+  complete log ends in `PASS`, including the existing 360-frame automatic
+  retry timing case and the new CPU-managed BRAM cases.
+
+### 2026-06-11
+
+- Added a synthesis-only TX ILA instance covering the external SPI pins and
+  internal ACK receive path, including state, ACK shift/detect signals,
+  packet ID, timeout count, and last receive status.
+- The Vivado build replaces the older BD pin-only ILA with this unified
+  22-probe, 32768-sample capture core.
+- Verified the full local RTL regression, including the 360-frame test with
+  360 ACKs and no timeout.
+- Generated the routed TX bitstream and matching LTX with Vivado 2020.1.
+  Timing passed with WNS 7.906 ns and WHS 0.037 ns; routed DRC had no errors.
+- Regenerated the TX bitstream after the run-reset and ACK-turnaround fixes
+  using `E:/Xilinx/scripts/add_tx_ack_ila_build.tcl`, which rebuilds the
+  module-reference OOC DCP with `ila_tx_ack_stub.v`, stitches the real
+  `ila_tx_ack` DCP into the synthesized top design, and writes matching bit/LTX
+  outputs. Vivado 2020.1 completed bitgen with 0 errors; routed timing met
+  constraints with WNS 8.188 ns and WHS 0.021 ns. Routed DRC had only the
+  expected debug-hub/ILA `RTSTAT-10` no-routable-loads warning.
+- Updated `artifacts/tx/spi_link_tx_pynq.bit`, `.ltx`, and `.hwh`; copied the
+  matching bit/LTX to `E:/Xilinx/pynq`; and added the TX ACK ILA build script
+  plus synthesis stub to the repository for reproducible bitstream generation.
+
 ### 2026-05-31
 
 - Added automated TX test FSM, retry/no-retry behavior, timeout handling, and
@@ -137,3 +179,29 @@ Fujitsu/VCS `+STRESS_TX_ONLY_RESET` passes 720 TX-only-reset runs with
   resynchronization cases. TX RTL behavior did not change.
 - Fujitsu/VCS `+RX_RETRY_RESYNC`, TX-only reset recovery, and the default
   regression all pass with the RX idempotent ACK/resynchronization change.
+
+### 2026-06-14
+
+- Updated CPU-managed software/testbench flow to distinguish packet-send
+  completion from response-poll completion. `send_once` and `retry_packet` now
+  wait for `packet_sent`; `poll_response` drives the explicit response-poll
+  command and waits for `result_ready`.
+- Updated status decoding in the PYNQ helper for `packet_sent`,
+  `busy_response`, `invalid_response`, and `poll_busy` so software retry/drop
+  decisions match the RTL status map.
+- Verified the focused CPU-managed ARQ flow locally with
+  `sim/run_cpu_managed_sim.sh`; clean ACK/accept, NACK then software retry, and
+  invalid-response/drop pass.
+- Increased the CPU-managed TX staging memory to 4096 bytes and exposed
+  CPU-managed buffer level, free space, and last response code through readback
+  registers. The protocol payload limit remains 1024 bytes per packet to match
+  the RX candidate buffer.
+- Extended the focused ARQ simulation to fill the RX 4096-byte committed FIFO,
+  verify TX/RX FIFO-space readbacks, and confirm a no-space RX commit returns
+  BUSY until software drops the pending packet.
+- Verified with local Icarus focused ARQ simulation:
+  `IVERILOG=/home/lucas/tools/iverilog/usr/bin/iverilog VVP=/home/lucas/tools/iverilog/usr/bin/vvp ./sim/run_cpu_managed_sim.sh`
+  prints `PASS`.
+- Attempted the full local `sim/run_sim.sh` regression; it was manually
+  terminated after more than six minutes in the long legacy lifecycle case, so
+  it is not recorded as passed for this change.

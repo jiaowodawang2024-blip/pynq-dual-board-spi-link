@@ -66,6 +66,7 @@ module pynq_spi_link_tx_top #(
     reg [31:0]                         reg_wr_data_q;
     reg                                reg_rd_en_q;
     reg [7:0]                          reg_rd_addr_q;
+    reg [7:0]                          tx_payload_byte_q;
 
     wire                               aw_accept_w;
     wire                               w_accept_w;
@@ -75,6 +76,8 @@ module pynq_spi_link_tx_top #(
     wire [C_S_AXI_DATA_WIDTH-1:0]      wr_data_w;
     wire [31:0]                        core_reg_rd_data_w;
     wire [31:0]                        core_debug_status_w;
+    wire                               tx_payload_ready_w;
+    wire                               tx_payload_active_w;
 
     assign aw_accept_w   = S_AXI_AWVALID && S_AXI_AWREADY;
     assign w_accept_w    = S_AXI_WVALID && S_AXI_WREADY;
@@ -110,6 +113,10 @@ module pynq_spi_link_tx_top #(
         .spi_sclk    (spi_sclk),
         .spi_mosi    (spi_mosi),
         .spi_miso    (spi_miso),
+        .tx_payload_data(tx_payload_byte_q),
+        .tx_payload_valid(1'b1),
+        .tx_payload_ready(tx_payload_ready_w),
+        .tx_payload_active(tx_payload_active_w),
         .debug_status(core_debug_status_w)
     );
 
@@ -130,6 +137,7 @@ module pynq_spi_link_tx_top #(
             reg_wr_data_q <= 32'h0000_0000;
             reg_rd_en_q   <= 1'b0;
             reg_rd_addr_q <= 8'h00;
+            tx_payload_byte_q <= 8'h00;
         end else begin
             arready_q   <= 1'b0;
             reg_wr_en_q <= 1'b0;
@@ -174,6 +182,10 @@ module pynq_spi_link_tx_top #(
                 reg_rd_en_q   <= 1'b1;
                 reg_rd_addr_q <= S_AXI_ARADDR[7:0];
                 rd_pending_q  <= 1'b1;
+            end
+
+            if (tx_payload_ready_w) begin
+                tx_payload_byte_q <= tx_payload_byte_q + 8'h01;
             end
         end
     end

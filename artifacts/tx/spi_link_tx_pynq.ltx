@@ -1,0 +1,1071 @@
+{
+    "ltx_root": {
+        "version": 4,
+        "minor": 0,
+        "ltx_data": [
+            {
+                "name": "EDA_PROBESET",
+                "active": true,
+                "debug_cores": [
+                    {
+                        "type": "XSDB_V3",
+                        "name": "dbg_hub",
+                        "spec": "labtools_xsdbm_v3",
+                        "clk_input_freq_hz": "50000000"
+                    },
+                    {
+                        "type": "ILA_V3",
+                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/u_ila_tx_ack",
+                        "spec": "labtools_ila_v6",
+                        "ipName": "ila",
+                        "core_location": {
+                            "user_chain": 1,
+                            "slave_index": 0,
+                            "bscan_switch_index": 0
+                        },
+                        "uuid": "57DB17E313725162B7E5F2F4D0B6F840",
+                        "pins": [
+                            {
+                                "name": "probe0",
+                                "id": 0,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 0,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/spi_cs_n",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe1",
+                                "id": 1,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 1,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/probe1",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/probe1[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe2",
+                                "id": 2,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 2,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/spi_mosi",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe3",
+                                "id": 3,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 3,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/spi_miso",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe4",
+                                "id": 4,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 3,
+                                "portIndex": 4,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/state_q",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/state_q[3]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/state_q[2]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/state_q[1]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/state_q[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe5",
+                                "id": 5,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 5,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_dummy_sent_q_reg_n_0",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe5",
+                                "id": 6,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 1,
+                                "rightIndex": 1,
+                                "portIndex": 5,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/use_ack_byte_q_reg_n_0",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe6",
+                                "id": 7,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 6,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_rx_sample_valid_w",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe7",
+                                "id": 8,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 7,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_rx_sample_bit_w_1",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe8",
+                                "id": 9,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 8,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_sample_en_w",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe9",
+                                "id": 10,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 7,
+                                "portIndex": 9,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q_1",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q_1[7]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q_1[6]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q_1[5]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q_1[4]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q_1[3]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q_1[2]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q_1[1]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q_1[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe10",
+                                "id": 11,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 10,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_rx_sample_bit_w",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe10",
+                                "id": 12,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 1,
+                                "rightIndex": 7,
+                                "portIndex": 10,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q[6]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q[5]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q[4]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q[3]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q[2]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q[1]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_shift_q[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe11",
+                                "id": 13,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 3,
+                                "portIndex": 11,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_bit_count_q",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_bit_count_q[3]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_bit_count_q[2]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_bit_count_q[1]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_bit_count_q[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe12",
+                                "id": 14,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 12,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_seq_valid_w",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe13",
+                                "id": 15,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 13,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_seq_ack_w",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe14",
+                                "id": 16,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 14,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_seq_nack_w",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe15",
+                                "id": 17,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 15,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_rx_valid_w",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe16",
+                                "id": 18,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 7,
+                                "portIndex": 16,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_rx_data_w",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_rx_data_w[7]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_rx_data_w[6]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_rx_data_w[5]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_rx_data_w[4]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_rx_data_w[3]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_rx_data_w[2]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_rx_data_w[1]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_rx_data_w[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe17",
+                                "id": 19,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 17,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/phy_tx_ready_w",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 20,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 10,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/last_rx_status_q",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/last_rx_status_q[10]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/last_rx_status_q[9]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/last_rx_status_q[8]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/last_rx_status_q[7]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/last_rx_status_q[6]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/last_rx_status_q[5]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/last_rx_status_q[4]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/last_rx_status_q[3]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/last_rx_status_q[2]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/last_rx_status_q[1]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/last_rx_status_q[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 21,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 11,
+                                "rightIndex": 11,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_1",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 22,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 12,
+                                "rightIndex": 12,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_2",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 23,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 13,
+                                "rightIndex": 13,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_3",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 24,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 14,
+                                "rightIndex": 14,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_4",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 25,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 15,
+                                "rightIndex": 15,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_5",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 26,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 16,
+                                "rightIndex": 16,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_6",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 27,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 17,
+                                "rightIndex": 17,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_7",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 28,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 18,
+                                "rightIndex": 18,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_8",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 29,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 19,
+                                "rightIndex": 19,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_9",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 30,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 20,
+                                "rightIndex": 20,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_10",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 31,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 21,
+                                "rightIndex": 21,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_11",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 32,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 22,
+                                "rightIndex": 22,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_12",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 33,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 23,
+                                "rightIndex": 23,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_13",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 34,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 24,
+                                "rightIndex": 24,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_14",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 35,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 25,
+                                "rightIndex": 25,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_15",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 36,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 26,
+                                "rightIndex": 26,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_16",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 37,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 27,
+                                "rightIndex": 27,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_17",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 38,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 28,
+                                "rightIndex": 28,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_18",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 39,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 29,
+                                "rightIndex": 29,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_19",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 40,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 30,
+                                "rightIndex": 30,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>_20",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe18",
+                                "id": 41,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 31,
+                                "rightIndex": 31,
+                                "portIndex": 18,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/<const0>",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe19",
+                                "id": 42,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 15,
+                                "portIndex": 19,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[15]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[14]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[13]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[12]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[11]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[10]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[9]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[8]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[7]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[6]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[5]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[4]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[3]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[2]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[1]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/current_packet_id_q[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe20",
+                                "id": 43,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 31,
+                                "portIndex": 20,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[31]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[30]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[29]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[28]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[27]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[26]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[25]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[24]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[23]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[22]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[21]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[20]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[19]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[18]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[17]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[16]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[15]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[14]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[13]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[12]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[11]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[10]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[9]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[8]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[7]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[6]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[5]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[4]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[3]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[2]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[1]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/timeout_cnt_q[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe21",
+                                "id": 44,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 7,
+                                "portIndex": 21,
+                                "nets": [
+                                    {
+                                        "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_gap_cnt_q",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_gap_cnt_q[7]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_gap_cnt_q[6]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_gap_cnt_q[5]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_gap_cnt_q[4]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_gap_cnt_q[3]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_gap_cnt_q[2]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_gap_cnt_q[1]"
+                                            },
+                                            {
+                                                "name": "tx_pynq_bd_i/pynq_spi_link_tx_top_0/inst/u_spi_link_tx_top/ack_gap_cnt_q[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+}

@@ -20,20 +20,41 @@ module spi_link_tx_top (
     output            spi_sclk,
     output            spi_mosi,
     input             spi_miso,
+    input      [7:0]  tx_payload_data,
+    input             tx_payload_valid,
+    output            tx_payload_ready,
+    output            tx_payload_active,
     output     [31:0] debug_status
 );
-    localparam ST_IDLE        = 3'd0;
-    localparam ST_START_PKT   = 3'd1;
-    localparam ST_START_ATT   = 3'd2;
-    localparam ST_SEND_PKT    = 3'd3;
-    localparam ST_ACK_SEND    = 3'd4;
-    localparam ST_ACK_WAIT    = 3'd5;
-    localparam ST_RESULT      = 3'd6;
-    localparam ST_DONE        = 3'd7;
+    localparam ST_IDLE         = 4'd0;
+    localparam ST_START_PKT    = 4'd1;
+    localparam ST_START_ATT    = 4'd2;
+    localparam ST_SEND_PKT     = 4'd3;
+    localparam ST_ACK_SEND     = 4'd4;
+    localparam ST_ACK_WAIT     = 4'd5;
+    localparam ST_RESULT       = 4'd6;
+    localparam ST_DONE         = 4'd7;
+    localparam ST_CPU_BUILD    = 4'd8;
+    localparam ST_CPU_READY    = 4'd9;
+    localparam ST_CPU_SEND     = 4'd10;
+    localparam ST_CPU_ACK_SEND = 4'd11;
+    localparam ST_CPU_ACK_WAIT = 4'd12;
+    localparam ST_CPU_RESULT   = 4'd13;
+    localparam ST_CPU_POLL     = 4'd14;
     localparam ACK_TURNAROUND_CYCLES = 8'd64;
     localparam TEST_TIME_LIMIT_CYCLES = 32'd2600000;
+    localparam TX_INPUT_BUFFER_DEPTH = 4096;
+    localparam [12:0] TX_INPUT_BUFFER_DEPTH_COUNT = 13'd4096;
+    localparam PACKET_BUFFER_DEPTH = TX_INPUT_BUFFER_DEPTH;
+    localparam MAX_ARQ_PAYLOAD_LEN = 16'd1024;
+    localparam POLL_MAGIC = 8'hC3;
+    localparam POLL_CMD   = 8'hA7;
+    localparam POLL_DUMMY = 8'h00;
+    localparam RESP_ACK   = 8'h79;
+    localparam RESP_NACK  = 8'h1F;
+    localparam RESP_BUSY  = 8'h3C;
 
-    reg [2:0]  state_q, state_d;
+    reg [3:0]  state_q, state_d;
     reg [15:0] current_packet_id_q, current_packet_id_d;
     reg [15:0] packets_done_q, packets_done_d;
     reg [3:0]  retry_count_q, retry_count_d;
@@ -43,7 +64,9 @@ module spi_link_tx_top (
     reg        use_ack_byte_q, use_ack_byte_d;
     reg        last_ack_ok_q, last_ack_ok_d;
     reg        last_nack_q, last_nack_d;
+    reg        last_busy_q, last_busy_d;
     reg        last_timeout_q, last_timeout_d;
+    reg        last_invalid_q, last_invalid_d;
     reg [31:0] timeout_cnt_q, timeout_cnt_d;
     reg [15:0] last_fail_packet_id_q, last_fail_packet_id_d;
     reg [31:0] last_rx_status_q, last_rx_status_d;
@@ -55,11 +78,29 @@ module spi_link_tx_top (
     reg [31:0] last_test_cycles_q;
     reg [31:0] max_test_cycles_q;
     reg [31:0] over_time_limit_cnt_q;
+    reg        packet_ready_q, packet_ready_d;
+    reg        packet_sent_q, packet_sent_d;
+    reg        result_ready_q, result_ready_d;
+    reg [12:0] packet_len_q, packet_len_d;
+    reg [12:0] build_wr_ptr_q, build_wr_ptr_d;
+    reg [12:0] send_rd_ptr_q, send_rd_ptr_d;
+    reg [2:0]  cpu_send_phase_q, cpu_send_phase_d;
+    reg [2:0]  cpu_hdr_idx_q, cpu_hdr_idx_d;
+    reg [15:0] cpu_crc_q, cpu_crc_d;
+    reg [1:0]  poll_tx_idx_q, poll_tx_idx_d;
+    reg [1:0]  poll_rx_idx_q, poll_rx_idx_d;
+    reg [7:0]  packet_mem_q [0:PACKET_BUFFER_DEPTH-1];
 
     wire start_test_pulse_w, clear_stats_pulse_w, sw_reset_pulse_w;
+    wire build_packet_pulse_w, send_once_pulse_w, accept_packet_pulse_w;
+    wire retry_packet_pulse_w, drop_packet_pulse_w, poll_response_pulse_w;
+    wire run_start_pulse_w, run_abort_pulse_w;
+    wire rx_ack_commit_pulse_w, rx_ack_only_pulse_w, rx_nack_drop_pulse_w;
+    wire rx_busy_hold_pulse_w, rx_clear_response_pulse_w;
     wire [15:0] cfg_payload_len_w, cfg_packet_num_w, cfg_spi_clock_div_w;
     wire [7:0]  cfg_pattern_type_w;
     wire        cfg_retry_enable_w;
+    wire        cfg_cpu_managed_enable_w;
     wire [3:0]  cfg_max_retry_w;
     wire [31:0] cfg_timeout_cfg_w;
     wire rst_core_n_w;
@@ -73,6 +114,12 @@ module spi_link_tx_top (
     wire timeout_hit_w;
     wire ack_sample_en_w, ack_seq_valid_w, ack_seq_ack_w, ack_seq_nack_w;
     wire ack_dummy_valid_w, ack_dummy_accept_w;
+    wire cpu_builder_fire_w, cpu_send_valid_w, cpu_send_accept_w, cpu_send_last_w;
+    wire cpu_send_busy_w, cpu_build_busy_w, cpu_busy_w;
+    wire cpu_poll_valid_w, cpu_poll_accept_w, cpu_poll_last_w;
+    wire [7:0] cpu_send_data_w, cpu_poll_data_w, cpu_crc_data_w;
+    wire [15:0] cpu_crc_next_w;
+    wire cpu_crc_advance_w;
     wire [7:0] ack_shift_next_w;
     wire packet_event_w, attempt_event_w, ack_event_w, nack_event_w;
     wire timeout_event_w, retry_event_w, max_retry_fail_event_w, final_fail_event_w;
@@ -81,6 +128,8 @@ module spi_link_tx_top (
     wire [31:0] tx_packet_cnt_w, tx_attempt_cnt_w, ack_cnt_w, nack_cnt_w;
     wire [31:0] timeout_cnt_w, retry_cnt_w, max_retry_fail_cnt_w;
     wire [31:0] status_w;
+    wire [12:0] tx_buffer_level_w, tx_buffer_space_w;
+    wire [7:0]  last_response_code_w;
 
     assign rst_core_n_w = rst_n && !sw_reset_pulse_w;
     assign timeout_hit_w = (timeout_cnt_q >= ((cfg_timeout_cfg_w == 32'h0) ? 32'd1 : cfg_timeout_cfg_w));
@@ -92,32 +141,112 @@ module spi_link_tx_top (
     assign completed_test_cycles_w = test_start_event_w ? 32'd1 : (elapsed_cycle_cnt_q + 32'd1);
     assign ack_dummy_valid_w = use_ack_byte_q && !ack_dummy_sent_q;
     assign ack_dummy_accept_w = ack_dummy_valid_w && phy_tx_ready_w;
-    assign builder_ready_w = phy_tx_ready_w && !use_ack_byte_q;
-    assign phy_tx_valid_w = use_ack_byte_q ? ack_dummy_valid_w : builder_valid_w;
-    assign phy_tx_data_w  = use_ack_byte_q ? 8'hFF : builder_data_w;
-    assign phy_tx_last_w  = use_ack_byte_q ? 1'b1 : 1'b0;
-    assign status_w       = {28'h0000000, (state_q == ST_ACK_SEND) || (state_q == ST_ACK_WAIT), error_q, test_done_q, (state_q != ST_IDLE) && (state_q != ST_DONE)};
+    assign tx_payload_ready = cfg_cpu_managed_enable_w && (state_q == ST_CPU_BUILD) &&
+                              (build_wr_ptr_q < packet_len_q) &&
+                              (cfg_payload_len_w <= MAX_ARQ_PAYLOAD_LEN);
+    assign tx_payload_active = cfg_cpu_managed_enable_w &&
+                               (packet_ready_q || (state_q == ST_CPU_BUILD) ||
+                                (state_q == ST_CPU_SEND) || (state_q == ST_CPU_POLL));
+    assign cpu_builder_fire_w = cfg_cpu_managed_enable_w && (state_q == ST_CPU_BUILD) &&
+                                tx_payload_valid && tx_payload_ready;
+    assign cpu_send_valid_w = cfg_cpu_managed_enable_w && (state_q == ST_CPU_SEND);
+    assign cpu_send_accept_w = cpu_send_valid_w && phy_tx_ready_w;
+    assign cpu_send_last_w = (cpu_send_phase_q == 3'd3);
+    assign cpu_build_busy_w = (state_q == ST_CPU_BUILD);
+    assign cpu_send_busy_w = (state_q == ST_CPU_SEND);
+    assign cpu_busy_w = cfg_cpu_managed_enable_w &&
+                        ((state_q == ST_CPU_BUILD) || (state_q == ST_CPU_SEND) ||
+                         (state_q == ST_CPU_POLL));
+    assign builder_ready_w = cfg_cpu_managed_enable_w ? 1'b0 :
+                             (phy_tx_ready_w && !use_ack_byte_q);
+    assign cpu_poll_valid_w = cfg_cpu_managed_enable_w && (state_q == ST_CPU_POLL) &&
+                              (poll_tx_idx_q < 2'd3);
+    assign cpu_poll_accept_w = cpu_poll_valid_w && phy_tx_ready_w;
+    assign cpu_poll_last_w = (poll_tx_idx_q == 2'd2);
+    assign cpu_poll_data_w = (poll_tx_idx_q == 2'd0) ? POLL_MAGIC :
+                             (poll_tx_idx_q == 2'd1) ? POLL_CMD : POLL_DUMMY;
+    assign cpu_send_data_w = (cpu_send_phase_q == 3'd0) ?
+                             ((cpu_hdr_idx_q == 3'd0) ? 8'hA5 :
+                              (cpu_hdr_idx_q == 3'd1) ? 8'h5A :
+                              (cpu_hdr_idx_q == 3'd2) ? current_packet_id_q[15:8] :
+                              (cpu_hdr_idx_q == 3'd3) ? current_packet_id_q[7:0] :
+                              (cpu_hdr_idx_q == 3'd4) ? cfg_payload_len_w[15:8] :
+                              (cpu_hdr_idx_q == 3'd5) ? cfg_payload_len_w[7:0] :
+                                                         cfg_pattern_type_w) :
+                             (cpu_send_phase_q == 3'd1) ? packet_mem_q[send_rd_ptr_q[11:0]] :
+                             (cpu_send_phase_q == 3'd2) ? cpu_crc_q[15:8] : cpu_crc_q[7:0];
+    assign cpu_crc_data_w = cpu_send_data_w;
+    assign cpu_crc_advance_w = cpu_send_accept_w &&
+                               ((cpu_send_phase_q == 3'd0) || (cpu_send_phase_q == 3'd1));
+    assign phy_tx_valid_w = cfg_cpu_managed_enable_w ?
+                            ((state_q == ST_CPU_POLL) ? cpu_poll_valid_w : cpu_send_valid_w) :
+                            (use_ack_byte_q ? ack_dummy_valid_w : builder_valid_w);
+    assign phy_tx_data_w  = cfg_cpu_managed_enable_w ?
+                            ((state_q == ST_CPU_POLL) ? cpu_poll_data_w : cpu_send_data_w) :
+                            (use_ack_byte_q ? 8'hFF : builder_data_w);
+    assign phy_tx_last_w  = cfg_cpu_managed_enable_w ?
+                            ((state_q == ST_CPU_POLL) ? cpu_poll_last_w : cpu_send_last_w) :
+                            (use_ack_byte_q ? 1'b1 : 1'b0);
+    assign status_w       = {16'h0000, cfg_cpu_managed_enable_w,
+                             (state_q == ST_CPU_POLL), cpu_send_busy_w, cpu_build_busy_w,
+                             last_invalid_q, last_busy_q, last_timeout_q, last_nack_q,
+                             last_ack_ok_q, result_ready_q, packet_sent_q, packet_ready_q,
+                             ((state_q == ST_ACK_SEND) || (state_q == ST_ACK_WAIT) ||
+                              (state_q == ST_CPU_POLL)),
+                             error_q, test_done_q,
+                             cfg_cpu_managed_enable_w ? cpu_busy_w :
+                             ((state_q != ST_IDLE) && (state_q != ST_DONE))};
     assign debug_status   = status_w;
+    assign tx_buffer_level_w = packet_ready_q ? packet_len_q :
+                               ((state_q == ST_CPU_BUILD) ? build_wr_ptr_q : 13'd0);
+    assign tx_buffer_space_w = TX_INPUT_BUFFER_DEPTH_COUNT - tx_buffer_level_w;
+    assign last_response_code_w = last_rx_status_q[7:0];
 
-    assign ack_sample_en_w = ((state_q == ST_ACK_SEND) || (state_q == ST_ACK_WAIT)) &&
+    assign ack_sample_en_w = ((state_q == ST_ACK_SEND) || (state_q == ST_ACK_WAIT) ||
+                              (state_q == ST_CPU_ACK_SEND) || (state_q == ST_CPU_ACK_WAIT)) &&
                              use_ack_byte_q && phy_rx_sample_valid_w;
     assign ack_shift_next_w = {ack_shift_q[6:0], phy_rx_sample_bit_w};
     assign ack_seq_valid_w = ack_sample_en_w && (ack_bit_count_q >= 4'd7);
     assign ack_seq_ack_w = ack_seq_valid_w && (ack_shift_next_w == 8'h79);
     assign ack_seq_nack_w = ack_seq_valid_w && (ack_shift_next_w == 8'h1F);
 
-    assign packet_event_w = (state_q == ST_START_PKT);
-    assign attempt_event_w = (state_q == ST_START_ATT);
-    assign ack_event_w = ack_seq_ack_w;
-    assign nack_event_w = ack_seq_nack_w;
-    assign timeout_event_w = (((state_q == ST_ACK_SEND) || (state_q == ST_ACK_WAIT)) && timeout_hit_w) ||
-                             (((state_q == ST_ACK_SEND) || (state_q == ST_ACK_WAIT)) &&
+    assign packet_event_w = (!cfg_cpu_managed_enable_w && (state_q == ST_START_PKT)) ||
+                            (cfg_cpu_managed_enable_w && (state_q == ST_CPU_RESULT) &&
+                             (accept_packet_pulse_w || drop_packet_pulse_w));
+    assign attempt_event_w = (!cfg_cpu_managed_enable_w && (state_q == ST_START_ATT)) ||
+                             (cfg_cpu_managed_enable_w && (state_q == ST_CPU_READY) &&
+                              send_once_pulse_w) ||
+                             (cfg_cpu_managed_enable_w && (state_q == ST_CPU_RESULT) &&
+                              retry_packet_pulse_w);
+    assign ack_event_w = cfg_cpu_managed_enable_w ?
+                         ((state_q == ST_CPU_POLL) && phy_rx_valid_w &&
+                          (poll_rx_idx_q == 2'd2) && (phy_rx_data_w == RESP_ACK)) :
+                         ack_seq_ack_w;
+    assign nack_event_w = cfg_cpu_managed_enable_w ?
+                          ((state_q == ST_CPU_POLL) && phy_rx_valid_w &&
+                           (poll_rx_idx_q == 2'd2) && (phy_rx_data_w == RESP_NACK)) :
+                          ack_seq_nack_w;
+    assign timeout_event_w = (((state_q == ST_ACK_SEND) || (state_q == ST_ACK_WAIT) ||
+                               (state_q == ST_CPU_ACK_SEND) || (state_q == ST_CPU_ACK_WAIT)) && timeout_hit_w) ||
+                             (((state_q == ST_ACK_SEND) || (state_q == ST_ACK_WAIT) ||
+                               (state_q == ST_CPU_ACK_SEND) || (state_q == ST_CPU_ACK_WAIT)) &&
                               use_ack_byte_q && phy_rx_valid_w &&
-                              (phy_rx_data_w != 8'h79) && (phy_rx_data_w != 8'h1F));
+                              (phy_rx_data_w != 8'h79) && (phy_rx_data_w != 8'h1F)) ||
+                             (cfg_cpu_managed_enable_w && (state_q == ST_CPU_POLL) &&
+                              (timeout_hit_w ||
+                               (phy_rx_valid_w && (poll_rx_idx_q == 2'd2) &&
+                                (phy_rx_data_w != RESP_ACK) &&
+                                (phy_rx_data_w != RESP_NACK) &&
+                                (phy_rx_data_w != RESP_BUSY))));
     assign retry_event_w = (state_q == ST_RESULT) && cfg_retry_enable_w &&
-                           (last_nack_q || last_timeout_q) && (retry_count_q < cfg_max_retry_w);
+                           (last_nack_q || last_timeout_q) && (retry_count_q < cfg_max_retry_w) ||
+                           (cfg_cpu_managed_enable_w && (state_q == ST_CPU_RESULT) &&
+                            retry_packet_pulse_w && packet_ready_q);
     assign max_retry_fail_event_w = (state_q == ST_RESULT) && cfg_retry_enable_w &&
-                                    (last_nack_q || last_timeout_q) && (retry_count_q >= cfg_max_retry_w);
+                                    (last_nack_q || last_timeout_q) && (retry_count_q >= cfg_max_retry_w) ||
+                                    (cfg_cpu_managed_enable_w && (state_q == ST_CPU_RESULT) &&
+                                     drop_packet_pulse_w &&
+                                     (last_nack_q || last_timeout_q || last_invalid_q));
     assign final_fail_event_w = (state_q == ST_RESULT) && (last_nack_q || last_timeout_q) &&
                                 (!cfg_retry_enable_w || (retry_count_q >= cfg_max_retry_w));
 
@@ -128,10 +257,24 @@ module spi_link_tx_top (
         .start_test_pulse(start_test_pulse_w),
         .clear_stats_pulse(clear_stats_pulse_w),
         .sw_reset_pulse(sw_reset_pulse_w),
+        .build_packet_pulse(build_packet_pulse_w),
+        .send_once_pulse(send_once_pulse_w),
+        .accept_packet_pulse(accept_packet_pulse_w),
+        .retry_packet_pulse(retry_packet_pulse_w),
+        .drop_packet_pulse(drop_packet_pulse_w),
+        .poll_response_pulse(poll_response_pulse_w),
+        .run_start_pulse(run_start_pulse_w),
+        .run_abort_pulse(run_abort_pulse_w),
+        .rx_ack_commit_pulse(rx_ack_commit_pulse_w),
+        .rx_ack_only_pulse(rx_ack_only_pulse_w),
+        .rx_nack_drop_pulse(rx_nack_drop_pulse_w),
+        .rx_busy_hold_pulse(rx_busy_hold_pulse_w),
+        .rx_clear_response_pulse(rx_clear_response_pulse_w),
         .cfg_payload_len(cfg_payload_len_w),
         .cfg_packet_num(cfg_packet_num_w),
         .cfg_pattern_type(cfg_pattern_type_w),
         .cfg_retry_enable(cfg_retry_enable_w),
+        .cfg_cpu_managed_enable(cfg_cpu_managed_enable_w),
         .cfg_max_retry(cfg_max_retry_w),
         .cfg_spi_clock_div(cfg_spi_clock_div_w),
         .cfg_timeout_cfg(cfg_timeout_cfg_w),
@@ -140,7 +283,12 @@ module spi_link_tx_top (
         .stat4(timeout_cnt_w), .stat5(retry_cnt_w), .stat6(max_retry_fail_cnt_w),
         .stat7({16'h0000, current_packet_id_q}), .stat8({16'h0000, last_fail_packet_id_q}),
         .stat9(last_rx_status_q), .stat10(last_test_cycles_q), .stat11(max_test_cycles_q),
-        .stat12(over_time_limit_cnt_q)
+        .stat12(over_time_limit_cnt_q),
+        .stat13({19'h00000, tx_buffer_level_w}),
+        .stat14({19'h00000, tx_buffer_space_w}),
+        .stat15({24'h000000, last_response_code_w}),
+        .stat16(32'h0000_0000), .stat17(32'h0000_0000),
+        .stat18(32'h0000_0000), .stat19(32'h0000_0000)
     );
 
     tx_packet_builder u_builder (
@@ -148,6 +296,12 @@ module spi_link_tx_top (
         .packet_id(current_packet_id_q), .payload_len(cfg_payload_len_w), .pattern_type(cfg_pattern_type_w),
         .tx_valid(builder_valid_w), .tx_ready(builder_ready_w), .tx_data(builder_data_w), .tx_last(builder_last_w),
         .busy(builder_busy_w), .done(builder_done_w)
+    );
+
+    crc16_ccitt u_cpu_crc_step (
+        .crc_in(cpu_crc_q),
+        .data_in(cpu_crc_data_w),
+        .crc_out(cpu_crc_next_w)
     );
 
     spi_master_phy u_master_phy (
@@ -168,6 +322,35 @@ module spi_link_tx_top (
         .max_retry_fail_cnt(max_retry_fail_cnt_w)
     );
 
+`ifdef SYNTHESIS
+    (* DONT_TOUCH = "TRUE" *)
+    ila_tx_ack u_ila_tx_ack (
+        .clk(clk),
+        .probe0(spi_cs_n),
+        .probe1(spi_sclk),
+        .probe2(spi_mosi),
+        .probe3(spi_miso),
+        .probe4(state_q),
+        .probe5({use_ack_byte_q, ack_dummy_sent_q}),
+        .probe6(phy_rx_sample_valid_w),
+        .probe7(phy_rx_sample_bit_w),
+        .probe8(ack_sample_en_w),
+        .probe9(ack_shift_q),
+        .probe10(ack_shift_next_w),
+        .probe11(ack_bit_count_q),
+        .probe12(ack_seq_valid_w),
+        .probe13(ack_seq_ack_w),
+        .probe14(ack_seq_nack_w),
+        .probe15(phy_rx_valid_w),
+        .probe16(phy_rx_data_w),
+        .probe17(phy_tx_ready_w),
+        .probe18(last_rx_status_q),
+        .probe19(current_packet_id_q),
+        .probe20(timeout_cnt_q),
+        .probe21(ack_gap_cnt_q)
+    );
+`endif
+
     always @* begin
         state_d             = state_q;
         current_packet_id_d = current_packet_id_q;
@@ -179,7 +362,9 @@ module spi_link_tx_top (
         use_ack_byte_d      = use_ack_byte_q;
         last_ack_ok_d       = last_ack_ok_q;
         last_nack_d         = last_nack_q;
+        last_busy_d         = last_busy_q;
         last_timeout_d      = last_timeout_q;
+        last_invalid_d      = last_invalid_q;
         timeout_cnt_d       = timeout_cnt_q;
         last_fail_packet_id_d = last_fail_packet_id_q;
         last_rx_status_d    = last_rx_status_q;
@@ -187,6 +372,21 @@ module spi_link_tx_top (
         ack_shift_d         = ack_shift_q;
         ack_bit_count_d     = ack_bit_count_q;
         ack_dummy_sent_d    = ack_dummy_sent_q;
+        packet_ready_d      = packet_ready_q;
+        packet_sent_d       = packet_sent_q;
+        result_ready_d      = result_ready_q;
+        packet_len_d        = packet_len_q;
+        build_wr_ptr_d      = build_wr_ptr_q;
+        send_rd_ptr_d       = send_rd_ptr_q;
+        cpu_send_phase_d    = cpu_send_phase_q;
+        cpu_hdr_idx_d       = cpu_hdr_idx_q;
+        cpu_crc_d           = cpu_crc_q;
+        poll_tx_idx_d       = poll_tx_idx_q;
+        poll_rx_idx_d       = poll_rx_idx_q;
+
+        if (cpu_crc_advance_w) begin
+            cpu_crc_d = cpu_crc_next_w;
+        end
 
         if (ack_dummy_accept_w) begin
             ack_dummy_sent_d = 1'b1;
@@ -206,7 +406,31 @@ module spi_link_tx_top (
                 ack_shift_d    = 8'h00;
                 ack_bit_count_d = 4'h0;
                 ack_dummy_sent_d = 1'b0;
-                if (start_test_pulse_w) begin
+                if (cfg_cpu_managed_enable_w && build_packet_pulse_w) begin
+                    test_done_d = 1'b0;
+                    error_d     = 1'b0;
+                    result_ready_d = 1'b0;
+                    packet_sent_d  = 1'b0;
+                    last_ack_ok_d  = 1'b0;
+                    last_nack_d    = 1'b0;
+                    last_busy_d    = 1'b0;
+                    last_timeout_d = 1'b0;
+                    last_invalid_d = 1'b0;
+                    if (cfg_payload_len_w > MAX_ARQ_PAYLOAD_LEN) begin
+                        error_d     = 1'b1;
+                        test_done_d = 1'b1;
+                    end else if (!packet_ready_q) begin
+                        build_wr_ptr_d  = 13'h0000;
+                        send_rd_ptr_d   = 13'h0000;
+                        packet_len_d    = cfg_payload_len_w[12:0];
+                        if (cfg_payload_len_w == 16'h0000) begin
+                            packet_ready_d = 1'b1;
+                            state_d        = ST_CPU_READY;
+                        end else begin
+                            state_d        = ST_CPU_BUILD;
+                        end
+                    end
+                end else if (start_test_pulse_w && !cfg_cpu_managed_enable_w) begin
                     test_done_d = 1'b0;
                     error_d     = 1'b0;
                     if (cfg_packet_num_w == 16'h0000) begin
@@ -224,6 +448,165 @@ module spi_link_tx_top (
                     end
                 end
             end
+            ST_CPU_BUILD: begin
+                if (cpu_builder_fire_w) begin
+                    build_wr_ptr_d = build_wr_ptr_q + 13'd1;
+                    if ((build_wr_ptr_q + 13'd1) >= packet_len_q) begin
+                        packet_ready_d = 1'b1;
+                        result_ready_d = 1'b0;
+                        state_d        = ST_CPU_READY;
+                    end
+                end
+            end
+            ST_CPU_READY: begin
+                use_ack_byte_d = 1'b0;
+                ack_dummy_sent_d = 1'b0;
+                if (!cfg_cpu_managed_enable_w) begin
+                    state_d = ST_IDLE;
+                end else if (packet_ready_q && send_once_pulse_w) begin
+                    last_ack_ok_d   = 1'b0;
+                    last_nack_d     = 1'b0;
+                    last_busy_d     = 1'b0;
+                    last_timeout_d  = 1'b0;
+                    last_invalid_d  = 1'b0;
+                    result_ready_d  = 1'b0;
+                    packet_sent_d   = 1'b0;
+                    timeout_cnt_d   = 32'h0000_0000;
+                    ack_gap_cnt_d   = 8'h00;
+                    ack_shift_d     = 8'h00;
+                    ack_bit_count_d = 4'h0;
+                    send_rd_ptr_d   = 13'h0000;
+                    cpu_send_phase_d = 3'd0;
+                    cpu_hdr_idx_d    = 3'd0;
+                    cpu_crc_d        = 16'hFFFF;
+                    state_d         = ST_CPU_SEND;
+                end
+            end
+            ST_CPU_SEND: begin
+                if (cpu_send_accept_w) begin
+                    case (cpu_send_phase_q)
+                        3'd0: begin
+                            if (cpu_hdr_idx_q == 3'd6) begin
+                                if (packet_len_q == 13'd0) begin
+                                    cpu_send_phase_d = 3'd2;
+                                end else begin
+                                    cpu_send_phase_d = 3'd1;
+                                    send_rd_ptr_d    = 13'h0000;
+                                end
+                            end else begin
+                                cpu_hdr_idx_d = cpu_hdr_idx_q + 3'd1;
+                            end
+                        end
+                        3'd1: begin
+                            if ((send_rd_ptr_q + 13'd1) >= packet_len_q) begin
+                                cpu_send_phase_d = 3'd2;
+                            end else begin
+                                send_rd_ptr_d = send_rd_ptr_q + 13'd1;
+                            end
+                        end
+                        3'd2: begin
+                            cpu_send_phase_d = 3'd3;
+                        end
+                        default: begin
+                            timeout_cnt_d  = 32'h0000_0000;
+                            ack_gap_cnt_d  = 8'h00;
+                            packet_sent_d  = 1'b1;
+                            result_ready_d = 1'b0;
+                            state_d        = ST_CPU_RESULT;
+                        end
+                    endcase
+                end
+            end
+            ST_CPU_POLL: begin
+                timeout_cnt_d = timeout_cnt_q + 32'h0000_0001;
+                if (cpu_poll_accept_w && !cpu_poll_last_w) begin
+                    poll_tx_idx_d = poll_tx_idx_q + 2'd1;
+                end
+                if (phy_rx_valid_w) begin
+                    if (poll_rx_idx_q == 2'd2) begin
+                        result_ready_d = 1'b1;
+                        last_ack_ok_d  = (phy_rx_data_w == RESP_ACK);
+                        last_nack_d    = (phy_rx_data_w == RESP_NACK);
+                        last_busy_d    = (phy_rx_data_w == RESP_BUSY);
+                        last_timeout_d = 1'b0;
+                        last_invalid_d = (phy_rx_data_w != RESP_ACK) &&
+                                         (phy_rx_data_w != RESP_NACK) &&
+                                         (phy_rx_data_w != RESP_BUSY);
+                        last_rx_status_d = {20'h00000,
+                                            ((phy_rx_data_w != RESP_ACK) &&
+                                             (phy_rx_data_w != RESP_NACK) &&
+                                             (phy_rx_data_w != RESP_BUSY)),
+                                            (phy_rx_data_w == RESP_BUSY),
+                                            1'b0, 1'b1, phy_rx_data_w};
+                        state_d = ST_CPU_RESULT;
+                    end else begin
+                        poll_rx_idx_d = poll_rx_idx_q + 2'd1;
+                    end
+                end
+                if (timeout_hit_w) begin
+                    last_timeout_d = 1'b1;
+                    last_ack_ok_d  = 1'b0;
+                    last_nack_d    = 1'b0;
+                    last_busy_d    = 1'b0;
+                    last_invalid_d = 1'b0;
+                    last_rx_status_d = 32'h0000_0200;
+                    result_ready_d = 1'b1;
+                    state_d        = ST_CPU_RESULT;
+                end
+            end
+            ST_CPU_RESULT: begin
+                if (!cfg_cpu_managed_enable_w) begin
+                    state_d = ST_IDLE;
+                end else if (poll_response_pulse_w && packet_sent_q) begin
+                    result_ready_d  = 1'b0;
+                    last_ack_ok_d   = 1'b0;
+                    last_nack_d     = 1'b0;
+                    last_busy_d     = 1'b0;
+                    last_timeout_d  = 1'b0;
+                    last_invalid_d  = 1'b0;
+                    timeout_cnt_d   = 32'h0000_0000;
+                    poll_tx_idx_d   = 2'd0;
+                    poll_rx_idx_d   = 2'd0;
+                    state_d         = ST_CPU_POLL;
+                end else if (retry_packet_pulse_w && packet_ready_q) begin
+                    retry_count_d   = retry_count_q + 4'h1;
+                    result_ready_d  = 1'b0;
+                    packet_sent_d   = 1'b0;
+                    last_ack_ok_d   = 1'b0;
+                    last_nack_d     = 1'b0;
+                    last_busy_d     = 1'b0;
+                    last_timeout_d  = 1'b0;
+                    last_invalid_d  = 1'b0;
+                    timeout_cnt_d   = 32'h0000_0000;
+                    ack_gap_cnt_d   = 8'h00;
+                    ack_shift_d     = 8'h00;
+                    ack_bit_count_d = 4'h0;
+                    ack_dummy_sent_d = 1'b0;
+                    send_rd_ptr_d   = 13'h0000;
+                    cpu_send_phase_d = 3'd0;
+                    cpu_hdr_idx_d    = 3'd0;
+                    cpu_crc_d        = 16'hFFFF;
+                    state_d         = ST_CPU_SEND;
+                end else if (accept_packet_pulse_w || drop_packet_pulse_w) begin
+                    if (drop_packet_pulse_w && (last_nack_q || last_timeout_q || last_invalid_q)) begin
+                        last_fail_packet_id_d = current_packet_id_q;
+                    end
+                    packet_ready_d = 1'b0;
+                    packet_sent_d  = 1'b0;
+                    result_ready_d = 1'b0;
+                    packet_len_d   = 13'h0000;
+                    build_wr_ptr_d = 13'h0000;
+                    send_rd_ptr_d  = 13'h0000;
+                    retry_count_d  = 4'h0;
+                    packets_done_d = packets_done_q + 16'h0001;
+                    current_packet_id_d = current_packet_id_q + 16'h0001;
+                    if ((cfg_packet_num_w != 16'h0000) &&
+                        ((packets_done_q + 16'h0001) >= cfg_packet_num_w)) begin
+                        test_done_d = 1'b1;
+                    end
+                    state_d = ST_IDLE;
+                end
+            end
             ST_START_PKT: begin
                 retry_count_d = 4'h0;
                 state_d       = ST_START_ATT;
@@ -233,6 +616,8 @@ module spi_link_tx_top (
                 last_ack_ok_d   = 1'b0;
                 last_nack_d     = 1'b0;
                 last_timeout_d  = 1'b0;
+                timeout_cnt_d   = 32'h0000_0000;
+                ack_gap_cnt_d   = 8'h00;
                 ack_shift_d     = 8'h00;
                 ack_bit_count_d = 4'h0;
                 ack_dummy_sent_d = 1'b0;
@@ -357,7 +742,9 @@ module spi_link_tx_top (
             use_ack_byte_q      <= 1'b0;
             last_ack_ok_q       <= 1'b0;
             last_nack_q         <= 1'b0;
+            last_busy_q         <= 1'b0;
             last_timeout_q      <= 1'b0;
+            last_invalid_q      <= 1'b0;
             timeout_cnt_q       <= 32'h0000_0000;
             last_fail_packet_id_q <= 16'h0000;
             last_rx_status_q    <= 32'h0000_0000;
@@ -369,6 +756,17 @@ module spi_link_tx_top (
             last_test_cycles_q  <= 32'h0000_0000;
             max_test_cycles_q   <= 32'h0000_0000;
             over_time_limit_cnt_q <= 32'h0000_0000;
+            packet_ready_q      <= 1'b0;
+            packet_sent_q       <= 1'b0;
+            result_ready_q      <= 1'b0;
+            packet_len_q        <= 13'h0000;
+            build_wr_ptr_q      <= 13'h0000;
+            send_rd_ptr_q       <= 13'h0000;
+            cpu_send_phase_q    <= 3'd0;
+            cpu_hdr_idx_q       <= 3'd0;
+            cpu_crc_q           <= 16'hFFFF;
+            poll_tx_idx_q       <= 2'd0;
+            poll_rx_idx_q       <= 2'd0;
         end else if (sw_reset_pulse_w) begin
             state_q             <= ST_IDLE;
             current_packet_id_q <= 16'h0000;
@@ -380,7 +778,9 @@ module spi_link_tx_top (
             use_ack_byte_q      <= 1'b0;
             last_ack_ok_q       <= 1'b0;
             last_nack_q         <= 1'b0;
+            last_busy_q         <= 1'b0;
             last_timeout_q      <= 1'b0;
+            last_invalid_q      <= 1'b0;
             timeout_cnt_q       <= 32'h0000_0000;
             last_fail_packet_id_q <= 16'h0000;
             last_rx_status_q    <= 32'h0000_0000;
@@ -392,29 +792,53 @@ module spi_link_tx_top (
             last_test_cycles_q  <= 32'h0000_0000;
             max_test_cycles_q   <= 32'h0000_0000;
             over_time_limit_cnt_q <= 32'h0000_0000;
+            packet_ready_q      <= 1'b0;
+            packet_sent_q       <= 1'b0;
+            result_ready_q      <= 1'b0;
+            packet_len_q        <= 13'h0000;
+            build_wr_ptr_q      <= 13'h0000;
+            send_rd_ptr_q       <= 13'h0000;
+            cpu_send_phase_q    <= 3'd0;
+            cpu_hdr_idx_q       <= 3'd0;
+            cpu_crc_q           <= 16'hFFFF;
+            poll_tx_idx_q       <= 2'd0;
+            poll_rx_idx_q       <= 2'd0;
         end else if (clear_stats_pulse_w) begin
-            state_q             <= state_d;
-            current_packet_id_q <= current_packet_id_d;
-            packets_done_q      <= packets_done_d;
-            retry_count_q       <= retry_count_d;
-            test_done_q         <= test_done_d;
-            error_q             <= error_d;
+            state_q             <= ST_IDLE;
+            current_packet_id_q <= 16'h0000;
+            packets_done_q      <= 16'h0000;
+            retry_count_q       <= 4'h0;
+            test_done_q         <= 1'b0;
+            error_q             <= 1'b0;
             builder_start_q     <= builder_start_d;
-            use_ack_byte_q      <= use_ack_byte_d;
-            last_ack_ok_q       <= last_ack_ok_d;
-            last_nack_q         <= last_nack_d;
-            last_timeout_q      <= last_timeout_d;
-            timeout_cnt_q       <= timeout_cnt_d;
+            use_ack_byte_q      <= 1'b0;
+            last_ack_ok_q       <= 1'b0;
+            last_nack_q         <= 1'b0;
+            last_busy_q         <= 1'b0;
+            last_timeout_q      <= 1'b0;
+            last_invalid_q      <= 1'b0;
+            timeout_cnt_q       <= 32'h0000_0000;
             last_fail_packet_id_q <= 16'h0000;
             last_rx_status_q    <= 32'h0000_0000;
-            ack_gap_cnt_q       <= ack_gap_cnt_d;
-            ack_shift_q         <= ack_shift_d;
-            ack_bit_count_q     <= ack_bit_count_d;
-            ack_dummy_sent_q    <= ack_dummy_sent_d;
+            ack_gap_cnt_q       <= 8'h00;
+            ack_shift_q         <= 8'h00;
+            ack_bit_count_q     <= 4'h0;
+            ack_dummy_sent_q    <= 1'b0;
             elapsed_cycle_cnt_q <= 32'h0000_0000;
             last_test_cycles_q  <= 32'h0000_0000;
             max_test_cycles_q   <= 32'h0000_0000;
             over_time_limit_cnt_q <= 32'h0000_0000;
+            packet_ready_q      <= 1'b0;
+            packet_sent_q       <= 1'b0;
+            result_ready_q      <= 1'b0;
+            packet_len_q        <= 13'h0000;
+            build_wr_ptr_q      <= 13'h0000;
+            send_rd_ptr_q       <= 13'h0000;
+            cpu_send_phase_q    <= 3'd0;
+            cpu_hdr_idx_q       <= 3'd0;
+            cpu_crc_q           <= 16'hFFFF;
+            poll_tx_idx_q       <= 2'd0;
+            poll_rx_idx_q       <= 2'd0;
         end else begin
             state_q             <= state_d;
             current_packet_id_q <= current_packet_id_d;
@@ -426,7 +850,9 @@ module spi_link_tx_top (
             use_ack_byte_q      <= use_ack_byte_d;
             last_ack_ok_q       <= last_ack_ok_d;
             last_nack_q         <= last_nack_d;
+            last_busy_q         <= last_busy_d;
             last_timeout_q      <= last_timeout_d;
+            last_invalid_q      <= last_invalid_d;
             timeout_cnt_q       <= timeout_cnt_d;
             last_fail_packet_id_q <= last_fail_packet_id_d;
             last_rx_status_q    <= last_rx_status_d;
@@ -434,6 +860,20 @@ module spi_link_tx_top (
             ack_shift_q         <= ack_shift_d;
             ack_bit_count_q     <= ack_bit_count_d;
             ack_dummy_sent_q    <= ack_dummy_sent_d;
+            packet_ready_q      <= packet_ready_d;
+            packet_sent_q       <= packet_sent_d;
+            result_ready_q      <= result_ready_d;
+            packet_len_q        <= packet_len_d;
+            build_wr_ptr_q      <= build_wr_ptr_d;
+            send_rd_ptr_q       <= send_rd_ptr_d;
+            cpu_send_phase_q    <= cpu_send_phase_d;
+            cpu_hdr_idx_q       <= cpu_hdr_idx_d;
+            cpu_crc_q           <= cpu_crc_d;
+            poll_tx_idx_q       <= poll_tx_idx_d;
+            poll_rx_idx_q       <= poll_rx_idx_d;
+            if (cpu_builder_fire_w) begin
+                    packet_mem_q[build_wr_ptr_q[11:0]] <= tx_payload_data;
+            end
             if (test_start_event_w) begin
                 elapsed_cycle_cnt_q <= 32'd1;
             end else if ((state_q != ST_IDLE) && (state_q != ST_DONE) && !test_complete_event_w) begin

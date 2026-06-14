@@ -25,6 +25,20 @@ module tb_spi_link_two_fpga;
     localparam TX_CUR_ID    = 8'h3C;
     localparam TX_LAST_FAIL = 8'h40;
     localparam TX_LAST_RX   = 8'h44;
+    localparam CTRL_START_TEST    = 32'h0000_0001;
+    localparam CTRL_CLEAR_STATS   = 32'h0000_0002;
+    localparam CTRL_BUILD_PACKET  = 32'h0000_0008;
+    localparam CTRL_SEND_ONCE     = 32'h0000_0010;
+    localparam CTRL_ACCEPT_PACKET = 32'h0000_0020;
+    localparam CTRL_RETRY_PACKET  = 32'h0000_0040;
+    localparam CTRL_DROP_PACKET   = 32'h0000_0080;
+    localparam CTRL_POLL_RESPONSE = 32'h0000_0100;
+    localparam STATUS_PACKET_READY = 4;
+    localparam STATUS_PACKET_SENT  = 5;
+    localparam STATUS_RESULT_READY = 6;
+    localparam STATUS_ACK_OK       = 7;
+    localparam STATUS_NACK         = 8;
+    localparam STATUS_TIMEOUT      = 9;
 
     localparam RX_CTRL      = 8'h00;
     localparam RX_STATUS    = 8'h04;
@@ -35,6 +49,20 @@ module tb_spi_link_two_fpga;
     localparam RX_HDR_ERR   = 8'h30;
     localparam RX_SEQ_ERR   = 8'h34;
     localparam RX_PAY_ERR   = 8'h38;
+    localparam RX_PER_RUN_CNT = 8'h50;
+    localparam RX_LIFETIME_CNT = 8'h54;
+    localparam RX_RUN_STATE = 8'h58;
+    localparam RX_LAST_ACKED = 8'h5C;
+    localparam RX_CTRL_CLEAR_STATS = 32'h0000_0001;
+    localparam RX_CTRL_SW_RESET    = 32'h0000_0002;
+    localparam RX_CTRL_RUN_START   = 32'h0000_0004;
+    localparam RX_CTRL_RUN_ABORT   = 32'h0000_0008;
+    localparam RX_STATUS_RUN_ACTIVE = 4;
+    localparam RX_STATUS_RUN_DONE   = 5;
+    localparam RX_STATUS_RUN_ERROR  = 6;
+    localparam RX_RUN_STATE_ACTIVE  = 16;
+    localparam RX_RUN_STATE_DONE    = 17;
+    localparam RX_RUN_STATE_ERROR   = 18;
 
     reg clk;
     reg rst_n;
@@ -50,6 +78,9 @@ module tb_spi_link_two_fpga;
     wire rx_dbg_packet_done;
     wire rx_dbg_ack_valid;
     wire [7:0] rx_dbg_ack_data;
+    wire tx_payload_ready_unused, tx_payload_active_unused;
+    wire [7:0] rx_payload_data_unused;
+    wire rx_payload_valid_unused, rx_payload_last_unused;
     reg force_mosi_flip;
     reg inject_flip_enable;
     reg drop_miso;
@@ -59,10 +90,16 @@ module tb_spi_link_two_fpga;
     reg ack_diag_enable;
     reg [7:0] ack_diag_shift;
     reg dump_360_full;
+    reg dump_all;
     integer ack_diag_bit_count;
     integer ack_diag_case_id;
     integer spi_edge_count;
     integer error_count;
+    integer cycle_count;
+    integer continuous_run_count;
+    reg prev_phy_ready;
+    reg prev_builder_done;
+    reg [7:0] prev_ack_gap_cnt;
 
     assign spi_mosi_to_rx = force_mosi_flip ? ~spi_mosi_raw : spi_mosi_raw;
     assign spi_miso_to_tx = drop_miso ? 1'b0 : spi_miso_delayed;
@@ -72,6 +109,9 @@ module tb_spi_link_two_fpga;
         .reg_wr_en(tx_wr_en), .reg_wr_addr(tx_addr), .reg_wr_data(tx_wr_data),
         .reg_rd_en(tx_rd_en), .reg_rd_addr(tx_addr), .reg_rd_data(tx_rd_data),
         .spi_cs_n(spi_cs_n), .spi_sclk(spi_sclk), .spi_mosi(spi_mosi_raw), .spi_miso(spi_miso_to_tx),
+        .tx_payload_data(8'h00), .tx_payload_valid(1'b0),
+        .tx_payload_ready(tx_payload_ready_unused),
+        .tx_payload_active(tx_payload_active_unused),
         .debug_status(tx_debug_status)
     );
 
@@ -82,7 +122,11 @@ module tb_spi_link_two_fpga;
         .spi_cs_n(spi_cs_n), .spi_sclk(spi_sclk), .spi_mosi(spi_mosi_to_rx), .spi_miso(spi_miso_raw),
         .dbg_rx_valid(rx_dbg_rx_valid), .dbg_rx_data(rx_dbg_rx_data),
         .dbg_packet_done(rx_dbg_packet_done), .dbg_ack_valid(rx_dbg_ack_valid),
-        .dbg_ack_data(rx_dbg_ack_data)
+        .dbg_ack_data(rx_dbg_ack_data),
+        .rx_payload_data(rx_payload_data_unused),
+        .rx_payload_valid(rx_payload_valid_unused),
+        .rx_payload_ready(1'b1),
+        .rx_payload_last(rx_payload_last_unused)
     );
 
     initial begin
@@ -124,6 +168,26 @@ module tb_spi_link_two_fpga;
             miso_delay_pipe <= 8'h00;
         end else begin
             miso_delay_pipe <= {miso_delay_pipe[6:0], spi_miso_raw};
+        end
+    end
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            cycle_count <= 0;
+            prev_phy_ready <= 1'b0;
+            prev_builder_done <= 1'b0;
+            prev_ack_gap_cnt <= 8'h00;
+        end else begin
+            cycle_count <= cycle_count + 1;
+            prev_phy_ready <= u_tx.phy_tx_ready_w;
+            prev_builder_done <= u_tx.builder_done_w;
+            prev_ack_gap_cnt <= u_tx.ack_gap_cnt_q;
+
+            if ((u_tx.ack_gap_cnt_q > prev_ack_gap_cnt) && !u_tx.phy_tx_ready_w) begin
+                $display("ERROR: ACK gap changed while PHY busy at cycle=%0d old=%0d new=%0d state=%0d",
+                         cycle_count, prev_ack_gap_cnt, u_tx.ack_gap_cnt_q, u_tx.state_q);
+                error_count = error_count + 1;
+            end
         end
     end
 
@@ -212,9 +276,27 @@ module tb_spi_link_two_fpga;
 
     task clear_all;
         begin
-            tx_write(TX_CTRL, 32'h0000_0002);
-            rx_write(RX_CTRL, 32'h0000_0001);
+            tx_write(TX_CTRL, CTRL_CLEAR_STATS);
+            rx_write(RX_CTRL, RX_CTRL_CLEAR_STATS);
             repeat (5) @(posedge clk);
+        end
+    endtask
+
+    task rx_run_start;
+        begin
+            rx_write(RX_CTRL, RX_CTRL_RUN_START);
+            repeat (5) @(posedge clk);
+            expect_reg(1'b0, RX_PER_RUN_CNT, 32'd0, "rx run_start per_run_count");
+            expect_reg(1'b0, RX_RUN_STATE, 32'h0001_0000, "rx run_start expected0 active");
+        end
+    endtask
+
+    task rx_run_abort;
+        begin
+            rx_write(RX_CTRL, RX_CTRL_RUN_ABORT);
+            repeat (5) @(posedge clk);
+            expect_reg(1'b0, RX_PER_RUN_CNT, 32'd0, "rx run_abort per_run_count");
+            expect_reg(1'b0, RX_RUN_STATE, 32'h0000_0000, "rx run_abort state");
         end
     endtask
 
@@ -250,6 +332,157 @@ module tb_spi_link_two_fpga;
         end
     endtask
 
+    task configure_tx_cpu;
+        input [15:0] payload_len;
+        input [15:0] packet_num;
+        input [7:0] pattern_type;
+        input [3:0] max_retry;
+        input [15:0] spi_clock_div;
+        input [31:0] timeout_cfg;
+        begin
+            tx_write(TX_CFG0, {16'h0000, payload_len});
+            tx_write(TX_CFG1, {16'h0000, packet_num});
+            tx_write(TX_CFG2, {16'h0000, max_retry, 2'b00, 1'b1, 1'b0, pattern_type});
+            tx_write(TX_SPI_CFG, {16'h0000, spi_clock_div});
+            tx_write(TX_TIMEOUT, timeout_cfg);
+            tx_write(TX_CTRL, CTRL_CLEAR_STATS);
+            repeat (5) @(posedge clk);
+        end
+    endtask
+
+    task wait_tx_status_bit;
+        input integer bit_index;
+        input [160*8-1:0] name;
+        reg [31:0] status;
+        integer i;
+        begin
+            status = 32'h0;
+            for (i = 0; i < 2000000; i = i + 1) begin
+                tx_read(TX_STATUS, status);
+                if (status[bit_index]) i = 2000000;
+            end
+            if (!status[bit_index]) begin
+                $display("ERROR: timeout waiting for TX status bit %0d in %0s, status=0x%08x",
+                         bit_index, name, status);
+                error_count = error_count + 1;
+            end
+        end
+    endtask
+
+    task cpu_build_packet;
+        begin
+            tx_write(TX_CTRL, CTRL_BUILD_PACKET);
+            wait_tx_status_bit(STATUS_PACKET_READY, "cpu_build_packet");
+        end
+    endtask
+
+    task cpu_send_once;
+        begin
+            tx_write(TX_CTRL, CTRL_SEND_ONCE);
+            wait_tx_status_bit(STATUS_PACKET_SENT, "cpu_send_once");
+        end
+    endtask
+
+    task cpu_retry_once;
+        begin
+            tx_write(TX_CTRL, CTRL_RETRY_PACKET);
+            wait_tx_status_bit(STATUS_PACKET_SENT, "cpu_retry_once");
+        end
+    endtask
+
+    task cpu_poll_response;
+        begin
+            tx_write(TX_CTRL, CTRL_POLL_RESPONSE);
+            wait_tx_status_bit(STATUS_RESULT_READY, "cpu_poll_response");
+        end
+    endtask
+
+    task run_cpu_managed_clean_case;
+        integer pkt;
+        reg [31:0] status;
+        begin
+            $display("TEST: CPU-managed BRAM clean ACK/accept");
+            clear_all();
+            configure_tx_cpu(16'd16, 16'd3, 8'h00, 4'd3, 16'd2, 32'd700);
+            for (pkt = 0; pkt < 3; pkt = pkt + 1) begin
+                cpu_build_packet();
+                cpu_send_once();
+                cpu_poll_response();
+                tx_read(TX_STATUS, status);
+                if (!status[STATUS_ACK_OK] || status[STATUS_NACK] || status[STATUS_TIMEOUT]) begin
+                    $display("ERROR: cpu clean packet %0d expected ACK status=0x%08x", pkt, status);
+                    error_count = error_count + 1;
+                end
+                tx_write(TX_CTRL, CTRL_ACCEPT_PACKET);
+                repeat (10) @(posedge clk);
+            end
+            expect_reg(1'b1, TX_PKT_CNT, 32'd3, "cpu clean tx_packet_cnt");
+            expect_reg(1'b1, TX_ATT_CNT, 32'd3, "cpu clean tx_attempt_cnt");
+            expect_reg(1'b1, TX_ACK_CNT, 32'd3, "cpu clean tx_ack_cnt");
+            expect_reg(1'b1, TX_RETRY_CNT, 32'd0, "cpu clean tx_retry_cnt");
+            expect_reg(1'b0, RX_PKT_CNT, 32'd3, "cpu clean rx_packet_cnt");
+            expect_reg(1'b0, RX_ACK_CNT, 32'd3, "cpu clean rx_ack_cnt");
+        end
+    endtask
+
+    task run_cpu_managed_retry_case;
+        reg [31:0] status;
+        begin
+            $display("TEST: CPU-managed BRAM retry same packet after NACK");
+            clear_all();
+            configure_tx_cpu(16'd32, 16'd1, 8'h00, 4'd3, 16'd2, 32'd700);
+            cpu_build_packet();
+            inject_flip_enable = 1'b1;
+            cpu_send_once();
+            cpu_poll_response();
+            tx_read(TX_STATUS, status);
+            if (!status[STATUS_NACK]) begin
+                $display("ERROR: cpu retry expected first attempt NACK status=0x%08x", status);
+                error_count = error_count + 1;
+            end
+            cpu_retry_once();
+            cpu_poll_response();
+            tx_read(TX_STATUS, status);
+            if (!status[STATUS_ACK_OK]) begin
+                $display("ERROR: cpu retry expected second attempt ACK status=0x%08x", status);
+                error_count = error_count + 1;
+            end
+            tx_write(TX_CTRL, CTRL_ACCEPT_PACKET);
+            repeat (10) @(posedge clk);
+            expect_reg(1'b1, TX_PKT_CNT, 32'd1, "cpu retry tx_packet_cnt");
+            expect_reg(1'b1, TX_ATT_CNT, 32'd2, "cpu retry tx_attempt_cnt");
+            expect_reg(1'b1, TX_NACK_CNT, 32'd1, "cpu retry tx_nack_cnt");
+            expect_reg(1'b1, TX_ACK_CNT, 32'd1, "cpu retry tx_ack_cnt");
+            expect_reg(1'b1, TX_RETRY_CNT, 32'd1, "cpu retry tx_retry_cnt");
+            expect_reg(1'b1, TX_FAIL_CNT, 32'd0, "cpu retry fail_cnt");
+        end
+    endtask
+
+    task run_cpu_managed_timeout_drop_case;
+        reg [31:0] status;
+        begin
+            $display("TEST: CPU-managed BRAM timeout/drop");
+            clear_all();
+            configure_tx_cpu(16'd16, 16'd1, 8'h02, 4'd1, 16'd2, 32'd700);
+            cpu_build_packet();
+            drop_miso = 1'b1;
+            cpu_send_once();
+            cpu_poll_response();
+            tx_read(TX_STATUS, status);
+            drop_miso = 1'b0;
+            if (!status[STATUS_TIMEOUT]) begin
+                $display("ERROR: cpu timeout expected timeout status=0x%08x", status);
+                error_count = error_count + 1;
+            end
+            tx_write(TX_CTRL, CTRL_DROP_PACKET);
+            repeat (10) @(posedge clk);
+            expect_reg(1'b1, TX_PKT_CNT, 32'd1, "cpu timeout tx_packet_cnt");
+            expect_reg(1'b1, TX_ATT_CNT, 32'd1, "cpu timeout tx_attempt_cnt");
+            expect_ge(1'b1, TX_TO_CNT, 32'd1, "cpu timeout timeout_cnt");
+            expect_reg(1'b1, TX_FAIL_CNT, 32'd1, "cpu timeout fail_cnt");
+        end
+    endtask
+
     task set_miso_delay;
         input [3:0] delay_cycles;
         begin
@@ -271,6 +504,109 @@ module tb_spi_link_two_fpga;
             end
             if (!status[1]) begin
                 $display("ERROR: timeout waiting for test_done");
+                error_count = error_count + 1;
+            end
+        end
+    endtask
+
+    task start_and_wait_done_long;
+        input integer max_cycles;
+        input [160*8-1:0] name;
+        reg [31:0] status;
+        integer i;
+        begin
+            tx_write(TX_CTRL, 32'h0000_0001);
+            status = 32'h0;
+            for (i = 0; i < max_cycles; i = i + 1) begin
+                @(posedge clk);
+                if ((i % 1000) == 0) begin
+                    tx_read(TX_STATUS, status);
+                    if (status[1]) i = max_cycles;
+                end
+            end
+            if (!status[1]) begin
+                $display("ERROR: timeout waiting for test_done in %0s status=0x%08x",
+                         name, status);
+                error_count = error_count + 1;
+            end
+        end
+    endtask
+
+    task run_ack_gap_boundary_case;
+        input [15:0] spi_clock_div;
+        reg [31:0] status;
+        integer i;
+        integer builder_done_cycle;
+        integer phy_ready_cycle;
+        integer ack_gap_start_cycle;
+        integer ack_dummy_start_cycle;
+        integer seen_builder_done;
+        integer seen_phy_ready_after_builder;
+        integer seen_ack_gap_start;
+        integer seen_ack_dummy_start;
+        begin
+            $display("TEST: ACK gap physical boundary spi_clock_div=%0d", spi_clock_div);
+            clear_all();
+            set_miso_delay(4'd0);
+            configure_tx_full(16'd16, 16'd1, 8'h00, 1'b0, 4'd0, spi_clock_div, 32'd100000);
+            seen_builder_done = 0;
+            seen_phy_ready_after_builder = 0;
+            seen_ack_gap_start = 0;
+            seen_ack_dummy_start = 0;
+            builder_done_cycle = -1;
+            phy_ready_cycle = -1;
+            ack_gap_start_cycle = -1;
+            ack_dummy_start_cycle = -1;
+
+            tx_write(TX_CTRL, 32'h0000_0001);
+            status = 32'h0;
+            for (i = 0; i < 5000000; i = i + 1) begin
+                @(posedge clk);
+                if (!seen_builder_done && u_tx.builder_done_w) begin
+                    seen_builder_done = 1;
+                    builder_done_cycle = cycle_count;
+                end
+                if (seen_builder_done && !seen_phy_ready_after_builder &&
+                    !prev_phy_ready && u_tx.phy_tx_ready_w) begin
+                    seen_phy_ready_after_builder = 1;
+                    phy_ready_cycle = cycle_count;
+                end
+                if (seen_builder_done && !seen_ack_gap_start &&
+                    (u_tx.ack_gap_cnt_q > prev_ack_gap_cnt)) begin
+                    seen_ack_gap_start = 1;
+                    ack_gap_start_cycle = cycle_count;
+                end
+                if (!seen_ack_dummy_start && u_tx.ack_dummy_accept_w) begin
+                    seen_ack_dummy_start = 1;
+                    ack_dummy_start_cycle = cycle_count;
+                end
+                if ((i % 50) == 0) begin
+                    tx_read(TX_STATUS, status);
+                    if (status[1]) i = 5000000;
+                end
+            end
+            $display("ACK_BOUNDARY div=%0d builder_done=%0d phy_ready=%0d gap_start=%0d dummy_start=%0d",
+                     spi_clock_div, builder_done_cycle, phy_ready_cycle,
+                     ack_gap_start_cycle, ack_dummy_start_cycle);
+            if (!status[1]) begin
+                $display("ERROR: ACK boundary case div=%0d timed out status=0x%08x", spi_clock_div, status);
+                error_count = error_count + 1;
+            end
+            if (!seen_builder_done || !seen_phy_ready_after_builder ||
+                !seen_ack_gap_start || !seen_ack_dummy_start) begin
+                $display("ERROR: ACK boundary missing event div=%0d seen_builder=%0d seen_phy=%0d seen_gap=%0d seen_dummy=%0d",
+                         spi_clock_div, seen_builder_done, seen_phy_ready_after_builder,
+                         seen_ack_gap_start, seen_ack_dummy_start);
+                error_count = error_count + 1;
+            end
+            if (seen_ack_gap_start && seen_phy_ready_after_builder &&
+                (ack_gap_start_cycle < phy_ready_cycle)) begin
+                $display("ERROR: ACK gap started before PHY idle div=%0d gap=%0d phy=%0d",
+                         spi_clock_div, ack_gap_start_cycle, phy_ready_cycle);
+                error_count = error_count + 1;
+            end
+            if (seen_ack_gap_start && seen_builder_done && !seen_phy_ready_after_builder) begin
+                $display("ERROR: ACK gap started with no post-builder PHY ready div=%0d", spi_clock_div);
                 error_count = error_count + 1;
             end
         end
@@ -371,7 +707,9 @@ module tb_spi_link_two_fpga;
             end
             wait_360_script_done();
             if (!dump_360_full) begin
-                $dumpon;
+                if (dump_all) begin
+                    $dumpon;
+                end
             end
 
             tx_read(TX_PKT_CNT, tx_packet_cnt);
@@ -401,6 +739,95 @@ module tb_spi_link_two_fpga;
             expect_reg(1'b0, RX_PKT_CNT, 32'd360, "script_360 rx_packet_cnt");
             expect_reg(1'b0, RX_ACK_CNT, 32'd360, "script_360 rx_ack_cnt");
             expect_reg(1'b0, RX_NACK_CNT, 32'd0, "script_360 rx_nack_cnt");
+        end
+    endtask
+
+    task run_explicit_360_run;
+        input integer run_index;
+        reg [31:0] lifetime;
+        reg [31:0] lifetime_before;
+        reg [31:0] run_state;
+        begin
+            $display("TEST: explicit RUN_START 360-packet run index=%0d", run_index);
+            rx_read(RX_LIFETIME_CNT, lifetime_before);
+            rx_run_start();
+            configure_tx_full(16'd15, 16'd360, 8'h00, 1'b1, 4'd3, 16'd200, 32'd100000);
+            start_and_wait_done_long(50000000, "explicit RUN_START 360-packet run");
+            expect_reg(1'b0, RX_PER_RUN_CNT, 32'd360, "explicit run per_run_count");
+            rx_read(RX_RUN_STATE, run_state);
+            if (run_state !== 32'h0002_0168) begin
+                $display("ERROR: explicit run expected run_done expected_id=360, got 0x%08x", run_state);
+                error_count = error_count + 1;
+            end
+            rx_read(RX_LIFETIME_CNT, lifetime);
+            if (lifetime !== (lifetime_before + 32'd360)) begin
+                $display("ERROR: lifetime count after run %0d expected %0d got %0d",
+                         run_index, lifetime_before + 32'd360, lifetime);
+                error_count = error_count + 1;
+            end
+        end
+    endtask
+
+    task run_continuous_explicit_runs;
+        integer run_idx;
+        begin
+            $display("TEST: continuous explicit run lifecycle count=%0d", continuous_run_count);
+            clear_all();
+            for (run_idx = 0; run_idx < continuous_run_count; run_idx = run_idx + 1) begin
+                run_explicit_360_run(run_idx);
+            end
+        end
+    endtask
+
+    task run_ack_loss_duplicate_count_case;
+        reg [31:0] per_run_count;
+        begin
+            $display("TEST: ACK loss retry must not double-count accepted packet");
+            clear_all();
+            rx_run_start();
+            configure_tx(16'd16, 16'd1, 8'h00, 1'b1, 4'd1);
+            drop_miso = 1'b1;
+            start_and_wait_done();
+            drop_miso = 1'b0;
+            rx_read(RX_PER_RUN_CNT, per_run_count);
+            if (per_run_count !== 32'd1) begin
+                $display("ERROR: ACK-loss duplicate retry expected per_run_count=1 got %0d", per_run_count);
+                error_count = error_count + 1;
+            end
+            expect_ge(1'b1, TX_RETRY_CNT, 32'd1, "ack loss retry cnt");
+            rx_run_abort();
+        end
+    endtask
+
+    task run_tx_only_reset_illegal_partial_case;
+        reg [31:0] run_state;
+        begin
+            $display("TEST: TX-only reset after partial run must not silently resync");
+            clear_all();
+            rx_run_start();
+            configure_tx_full(16'd15, 16'd292, 8'h00, 1'b0, 4'd0, 16'd2, 32'd100000);
+            start_and_wait_done();
+            expect_reg(1'b0, RX_PER_RUN_CNT, 32'd292, "partial run count before illegal reset");
+            rx_read(RX_RUN_STATE, run_state);
+            if (run_state[15:0] !== 16'd292 || run_state[RX_RUN_STATE_DONE] !== 1'b0) begin
+                $display("ERROR: partial run expected expected_id=292 not done, run_state=0x%08x", run_state);
+                error_count = error_count + 1;
+            end
+
+            tx_write(TX_CTRL, 32'h0000_0004);
+            repeat (20) @(posedge clk);
+            configure_tx_full(16'd15, 16'd1, 8'h00, 1'b0, 4'd0, 16'd2, 32'd100000);
+            start_and_wait_done();
+            rx_read(RX_RUN_STATE, run_state);
+            if (run_state[RX_RUN_STATE_ERROR] !== 1'b1) begin
+                $display("ERROR: TX-only reset illegal restart did not set RX run_error, run_state=0x%08x",
+                         run_state);
+                error_count = error_count + 1;
+            end
+            expect_ge(1'b1, TX_NACK_CNT, 32'd1, "tx-only reset illegal nack");
+
+            rx_run_abort();
+            run_explicit_360_run(0);
         end
     endtask
 
@@ -474,6 +901,10 @@ module tb_spi_link_two_fpga;
     initial begin
         $dumpfile("tb_spi_link_two_fpga.vcd");
         $dumpvars(0, tb_spi_link_two_fpga);
+        dump_all = $test$plusargs("DUMP_ALL");
+        if (!dump_all) begin
+            $dumpoff;
+        end
         clk = 1'b0;
         rst_n = 1'b0;
         tx_wr_en = 1'b0; tx_rd_en = 1'b0; rx_wr_en = 1'b0; rx_rd_en = 1'b0;
@@ -481,6 +912,7 @@ module tb_spi_link_two_fpga;
         force_mosi_flip = 1'b0; inject_flip_enable = 1'b0; drop_miso = 1'b0;
         miso_delay_pipe = 8'h00; miso_delay_cycles = 4'd0; ack_diag_enable = 1'b0;
         dump_360_full = $test$plusargs("DUMP_360_FULL");
+        continuous_run_count = $test$plusargs("LONG_RUNS") ? 1000 : 3;
         ack_diag_shift = 8'h00; ack_diag_bit_count = 0; ack_diag_case_id = 0;
         spi_edge_count = 0;
         error_count = 0;
@@ -489,15 +921,28 @@ module tb_spi_link_two_fpga;
         rst_n = 1'b1;
         repeat (20) @(posedge clk);
 
-        run_ack_delay_case(4'd0, "no delay");
-        run_ack_delay_case(4'd1, "one clk");
-        run_ack_delay_case(4'd2, "two clk");
-        run_ack_delay_case(4'd4, "four clk");
-        run_ack_delay_case(4'd8, "eight clk");
+        run_ack_gap_boundary_case(16'd2);
+        run_ack_gap_boundary_case(16'd3);
+        run_ack_gap_boundary_case(16'd10);
+        run_ack_gap_boundary_case(16'd200);
+
+        if ($test$plusargs("ACK_DELAY_DIAG")) begin
+            run_ack_delay_case(4'd0, "no delay");
+            run_ack_delay_case(4'd1, "one clk");
+            run_ack_delay_case(4'd2, "two clk");
+            run_ack_delay_case(4'd4, "four clk");
+            run_ack_delay_case(4'd8, "eight clk");
+        end
 
         run_clean_case(16'd16, 8'h00, "increment no retry");
         run_clean_case(16'd32, 8'h01, "fixed 0x55");
         run_clean_case(16'd32, 8'h02, "fixed 0xAA");
+        run_ack_loss_duplicate_count_case();
+        run_tx_only_reset_illegal_partial_case();
+        run_continuous_explicit_runs();
+        run_cpu_managed_clean_case();
+        run_cpu_managed_retry_case();
+        run_cpu_managed_timeout_drop_case();
 
         $display("TEST: injected payload/CRC error no retry");
         clear_all();

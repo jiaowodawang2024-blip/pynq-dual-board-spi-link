@@ -45,6 +45,9 @@ module fpga_rx_board_top (
     wire        dbg_packet_done;
     wire        dbg_ack_valid;
     wire [7:0]  dbg_ack_data;
+    wire [7:0]  rx_payload_data;
+    wire        rx_payload_valid;
+    wire        rx_payload_last;
 
     assign dbg_reg_rd_data = reg_rd_data;
     assign dbg_reg_wr_en   = reg_wr_en;
@@ -102,7 +105,11 @@ module fpga_rx_board_top (
         .dbg_rx_data (dbg_rx_data),
         .dbg_packet_done(dbg_packet_done),
         .dbg_ack_valid(dbg_ack_valid),
-        .dbg_ack_data (dbg_ack_data)
+        .dbg_ack_data (dbg_ack_data),
+        .rx_payload_data(rx_payload_data),
+        .rx_payload_valid(rx_payload_valid),
+        .rx_payload_ready(1'b1),
+        .rx_payload_last(rx_payload_last)
     );
 
 endmodule

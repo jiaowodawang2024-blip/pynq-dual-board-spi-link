@@ -36,15 +36,36 @@ LAST_RX_STATUS_OFFSET = 0x44
 LAST_TEST_CYCLES_OFFSET = 0x48
 MAX_TEST_CYCLES_OFFSET = 0x4C
 OVER_TIME_LIMIT_CNT_OFFSET = 0x50
+TX_BUFFER_LEVEL_OFFSET = 0x54
+TX_BUFFER_SPACE_OFFSET = 0x58
+LAST_RESPONSE_CODE_OFFSET = 0x5C
 
 CTRL_START_TEST = 1 << 0
 CTRL_CLEAR_STATS = 1 << 1
 CTRL_SW_RESET = 1 << 2
+CTRL_BUILD_PACKET = 1 << 3
+CTRL_SEND_ONCE = 1 << 4
+CTRL_ACCEPT_PACKET = 1 << 5
+CTRL_RETRY_PACKET = 1 << 6
+CTRL_DROP_PACKET = 1 << 7
+CTRL_POLL_RESPONSE = 1 << 8
 
 STATUS_BUSY = 1 << 0
 STATUS_TEST_DONE = 1 << 1
 STATUS_ERROR = 1 << 2
 STATUS_WAITING_ACK = 1 << 3
+STATUS_PACKET_READY = 1 << 4
+STATUS_PACKET_SENT = 1 << 5
+STATUS_RESULT_READY = 1 << 6
+STATUS_ACK_OK = 1 << 7
+STATUS_NACK = 1 << 8
+STATUS_TIMEOUT = 1 << 9
+STATUS_BUSY_RESPONSE = 1 << 10
+STATUS_INVALID_RESPONSE = 1 << 11
+STATUS_BUILD_BUSY = 1 << 12
+STATUS_SEND_BUSY = 1 << 13
+STATUS_POLL_BUSY = 1 << 14
+STATUS_CPU_MANAGED = 1 << 15
 
 
 DEFAULT_IP_CANDIDATES = (
@@ -135,13 +156,29 @@ class SpiLinkTxController:
             "test_done": bool(status & STATUS_TEST_DONE),
             "error": bool(status & STATUS_ERROR),
             "waiting_ack": bool(status & STATUS_WAITING_ACK),
+            "packet_ready": bool(status & STATUS_PACKET_READY),
+            "packet_sent": bool(status & STATUS_PACKET_SENT),
+            "result_ready": bool(status & STATUS_RESULT_READY),
+            "ack_ok": bool(status & STATUS_ACK_OK),
+            "nack": bool(status & STATUS_NACK),
+            "timeout": bool(status & STATUS_TIMEOUT),
+            "busy_response": bool(status & STATUS_BUSY_RESPONSE),
+            "invalid_response": bool(status & STATUS_INVALID_RESPONSE),
+            "build_busy": bool(status & STATUS_BUILD_BUSY),
+            "send_busy": bool(status & STATUS_SEND_BUSY),
+            "poll_busy": bool(status & STATUS_POLL_BUSY),
+            "cpu_managed": bool(status & STATUS_CPU_MANAGED),
         }
 
     def print_status(self):
         decoded = self.decode_status()
         print(
             "STATUS raw=0x{raw:08X} busy={busy} done={test_done} "
-            "error={error} waiting_ack={waiting_ack}".format(**decoded)
+            "error={error} waiting_ack={waiting_ack} packet_ready={packet_ready} "
+            "packet_sent={packet_sent} result_ready={result_ready} "
+            "ack_ok={ack_ok} nack={nack} timeout={timeout} "
+            "busy_resp={busy_response} invalid_resp={invalid_response} "
+            "cpu_managed={cpu_managed}".format(**decoded)
         )
         return decoded
 
@@ -160,6 +197,9 @@ class SpiLinkTxController:
             "last_test_cycles": self.read_reg(LAST_TEST_CYCLES_OFFSET),
             "max_test_cycles": self.read_reg(MAX_TEST_CYCLES_OFFSET),
             "over_time_limit_cnt": self.read_reg(OVER_TIME_LIMIT_CNT_OFFSET),
+            "tx_buffer_level": self.read_reg(TX_BUFFER_LEVEL_OFFSET) & 0x1FFF,
+            "tx_buffer_space": self.read_reg(TX_BUFFER_SPACE_OFFSET) & 0x1FFF,
+            "last_response_code": self.read_reg(LAST_RESPONSE_CODE_OFFSET) & 0xFF,
         }
 
     def print_counters(self):
@@ -171,7 +211,9 @@ class SpiLinkTxController:
             "current_id={current_packet_id} last_fail_id={last_fail_packet_id} "
             "last_rx_status=0x{last_rx_status:08X} "
             "last_test_cycles={last_test_cycles} max_test_cycles={max_test_cycles} "
-            "over_time_limit={over_time_limit_cnt}".format(**cnt)
+            "over_time_limit={over_time_limit_cnt} "
+            "tx_buf_level={tx_buffer_level} tx_buf_space={tx_buffer_space} "
+            "last_resp=0x{last_response_code:02X}".format(**cnt)
         )
         return cnt
 
@@ -236,6 +278,9 @@ class SpiLinkTxController:
             "LAST_TEST_CYCLES": LAST_TEST_CYCLES_OFFSET,
             "MAX_TEST_CYCLES": MAX_TEST_CYCLES_OFFSET,
             "OVER_TIME_LIMIT_CNT": OVER_TIME_LIMIT_CNT_OFFSET,
+            "TX_BUFFER_LEVEL": TX_BUFFER_LEVEL_OFFSET,
+            "TX_BUFFER_SPACE": TX_BUFFER_SPACE_OFFSET,
+            "LAST_RESPONSE_CODE": LAST_RESPONSE_CODE_OFFSET,
         }
         values = {}
         for name, offset in regs.items():
@@ -249,6 +294,7 @@ class SpiLinkTxController:
         packet_num=10,
         pattern_type=0x00,
         retry_enable=False,
+        cpu_managed_enable=False,
         max_retry=3,
         spi_clock_div=200,
         timeout_cfg=100000,
@@ -267,6 +313,7 @@ class SpiLinkTxController:
         cfg2 = (
             (pattern_type & 0xFF)
             | ((1 if retry_enable else 0) << 8)
+            | ((1 if cpu_managed_enable else 0) << 9)
             | ((max_retry & 0xF) << 12)
         )
         self.write_reg(CFG0_OFFSET, payload_len & 0xFFFF)
@@ -313,6 +360,7 @@ class SpiLinkTxController:
             packet_num=packet_num,
             pattern_type=pattern_type,
             retry_enable=retry_enable,
+            cpu_managed_enable=False,
             max_retry=max_retry,
             spi_clock_div=spi_clock_div,
             timeout_cfg=timeout_cfg,
@@ -372,6 +420,158 @@ class SpiLinkTxController:
             )
             results.append((div, status, counters, metrics))
         return results
+
+    def configure_cpu_managed(
+        self,
+        payload_len=16,
+        packet_num=10,
+        pattern_type=0x00,
+        max_retry=3,
+        spi_clock_div=200,
+        timeout_cfg=100000,
+        clear=True,
+    ):
+        self.configure_test(
+            payload_len=payload_len,
+            packet_num=packet_num,
+            pattern_type=pattern_type,
+            retry_enable=False,
+            cpu_managed_enable=True,
+            max_retry=max_retry,
+            spi_clock_div=spi_clock_div,
+            timeout_cfg=timeout_cfg,
+        )
+        if clear:
+            self.clear_stats()
+
+    def _wait_status_mask(self, mask, timeout_s=1.0, poll_interval_s=0.0):
+        t0 = time.monotonic()
+        while True:
+            status = self.read_reg(STATUS_OFFSET)
+            if status & mask:
+                return status
+            if time.monotonic() - t0 > timeout_s:
+                raise TimeoutError(
+                    "Timed out waiting for status mask 0x{:08X}, last status=0x{:08X}".format(
+                        mask, status
+                    )
+                )
+            if poll_interval_s > 0:
+                time.sleep(poll_interval_s)
+
+    def build_packet(self, timeout_s=1.0, poll_interval_s=0.0):
+        status = self.decode_status()
+        if status["busy"] or status["packet_ready"]:
+            raise RuntimeError("TX is busy or packet buffer is still occupied")
+        self.pulse_ctrl(CTRL_BUILD_PACKET)
+        return self._wait_status_mask(STATUS_PACKET_READY, timeout_s, poll_interval_s)
+
+    def send_once(self, timeout_s=1.0, poll_interval_s=0.0):
+        status = self.decode_status()
+        if not status["packet_ready"]:
+            raise RuntimeError("No packet_ready buffer to send")
+        if status["send_busy"]:
+            raise RuntimeError("TX send path is busy")
+        self.pulse_ctrl(CTRL_SEND_ONCE)
+        return self._wait_status_mask(STATUS_PACKET_SENT, timeout_s, poll_interval_s)
+
+    def poll_response(self, timeout_s=1.0, poll_interval_s=0.0):
+        status = self.decode_status()
+        if not status["packet_sent"]:
+            raise RuntimeError("No sent packet result to poll")
+        if status["poll_busy"]:
+            raise RuntimeError("TX response poll path is busy")
+        self.pulse_ctrl(CTRL_POLL_RESPONSE)
+        return self._wait_status_mask(STATUS_RESULT_READY, timeout_s, poll_interval_s)
+
+    def retry_packet(self, timeout_s=1.0, poll_interval_s=0.0):
+        status = self.decode_status()
+        if not status["packet_ready"] or not status["result_ready"]:
+            raise RuntimeError("No completed packet result to retry")
+        self.pulse_ctrl(CTRL_RETRY_PACKET)
+        return self._wait_status_mask(STATUS_PACKET_SENT, timeout_s, poll_interval_s)
+
+    def accept_packet(self):
+        self.pulse_ctrl(CTRL_ACCEPT_PACKET)
+
+    def drop_packet(self):
+        self.pulse_ctrl(CTRL_DROP_PACKET)
+
+    def run_cpu_managed_packets(
+        self,
+        payload_len=16,
+        packet_num=10,
+        pattern_type=0x00,
+        max_retry=3,
+        spi_clock_div=200,
+        timeout_cfg=100000,
+        per_packet_timeout_s=1.0,
+        poll_interval_s=0.0,
+        clear=True,
+        verbose=False,
+    ):
+        self.configure_cpu_managed(
+            payload_len=payload_len,
+            packet_num=packet_num,
+            pattern_type=pattern_type,
+            max_retry=max_retry,
+            spi_clock_div=spi_clock_div,
+            timeout_cfg=timeout_cfg,
+            clear=clear,
+        )
+
+        software_retry_cnt = 0
+        software_fail_cnt = 0
+        t_start = time.monotonic()
+
+        for packet_idx in range(int(packet_num)):
+            self.build_packet(timeout_s=per_packet_timeout_s, poll_interval_s=poll_interval_s)
+            attempt = 0
+            while True:
+                if attempt == 0:
+                    self.send_once(
+                        timeout_s=per_packet_timeout_s,
+                        poll_interval_s=poll_interval_s,
+                    )
+                else:
+                    self.retry_packet(
+                        timeout_s=per_packet_timeout_s,
+                        poll_interval_s=poll_interval_s,
+                    )
+                raw_status = self.poll_response(
+                    timeout_s=per_packet_timeout_s,
+                    poll_interval_s=poll_interval_s,
+                )
+                status = self.decode_status(raw_status)
+                if verbose:
+                    print("packet={} attempt={} status={}".format(packet_idx, attempt, status))
+                if status["ack_ok"]:
+                    self.accept_packet()
+                    break
+                if status["nack"] or status["timeout"] or status["invalid_response"]:
+                    if attempt < int(max_retry):
+                        software_retry_cnt += 1
+                        attempt += 1
+                        continue
+                    software_fail_cnt += 1
+                    self.drop_packet()
+                    break
+                if status["busy_response"]:
+                    continue
+                raise RuntimeError("Unexpected TX result status=0x{:08X}".format(raw_status))
+
+        counters = self.print_counters()
+        metrics = self.compute_link_metrics(counters, payload_len, retry_enable=True)
+        metrics["software_retry_cnt"] = software_retry_cnt
+        metrics["software_fail_cnt"] = software_fail_cnt
+        metrics["elapsed_s"] = time.monotonic() - t_start
+        self.print_metrics(metrics, retry_enable=True)
+        print(
+            "software_retry_cnt={} software_fail_cnt={} elapsed_s={:.6f}".format(
+                software_retry_cnt, software_fail_cnt, metrics["elapsed_s"]
+            )
+        )
+        return self.decode_status(), counters, metrics
 
 
 def load_controller(

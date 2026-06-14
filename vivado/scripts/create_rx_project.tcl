@@ -15,6 +15,7 @@ set rtl_files [list \
     spi_link_rx_top.v \
     spi_slave_phy.v \
     fpga_rx_board_top.v \
+    pynq_spi_link_rx_top.v \
 ]
 foreach rtl_file $rtl_files {
     add_files -norecurse [file join $repo_root rtl $rtl_file]
