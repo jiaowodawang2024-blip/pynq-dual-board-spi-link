@@ -88,6 +88,27 @@ Fujitsu/VCS `+STRESS_TX_ONLY_RESET` passes 720 TX-only-reset runs with
 
 ## Modification Log
 
+### 2026-06-17
+
+- Added CPU-managed response-poll turnaround after poll byte1 (`0xA7`) before
+  the dummy response byte. The master keeps CS low and SCLK low while waiting,
+  and the existing poll timeout continues to cover the full poll transaction.
+- Gated CPU poll response capture to the delayed dummy byte window so byte0/1
+  receive completions cannot be mistaken for the response byte.
+- Added an internal minimum divider for the CPU poll response byte only
+  (`CPU_POLL_RESPONSE_MIN_DIV=6`) to provide MISO sample margin for asynchronous
+  same-frequency TX/RX clocks and up to three TX-clock return-path delay cycles.
+  Packet sends and the two poll command bytes still use the configured SPI
+  divider; no AXI register or PYNQ API changed.
+- Verified locally with focused Icarus CPU-managed ARQ simulation: 100 MHz
+  phase sweep at `RX_PHASE_PS=0,1250,2500,3750,5000,6250,7500,8750` with
+  `SPI_DIV=1`; 200 MHz phase sweep at
+  `RX_PHASE_PS=0,625,1250,1875,2500,3125,3750,4375` with `SPI_DIV=1`; and
+  `SPI_DIV=2` with `MISO_DELAY=0,1,2,3`. All runs printed `PASS`.
+- Synced to Fujitsu and ran the focused VCS regression with
+  `SIM_ARGS="+CORE_100M +RX_PHASE_PS=0 +SPI_DIV=1" DMP_WAV=off`; VCS printed
+  `PASS` and results were pulled back.
+
 ### 2026-06-11
 
 - Added CPU-managed BRAM packet mode alongside the existing automatic test
@@ -205,3 +226,8 @@ Fujitsu/VCS `+STRESS_TX_ONLY_RESET` passes 720 TX-only-reset runs with
 - Attempted the full local `sim/run_sim.sh` regression; it was manually
   terminated after more than six minutes in the long legacy lifecycle case, so
   it is not recorded as passed for this change.
+- Changed the optional internal `ila_tx_ack` instantiation guard from
+  `SYNTHESIS` to explicit `TX_ACK_ILA`. The PYNQ TX module-reference OOC run
+  does not include the standalone `ila_tx_ack_stub.v`, so enabling this ILA by
+  default blocks bitstream generation. Wrapper/BD-level ILA remains available
+  for board debug.

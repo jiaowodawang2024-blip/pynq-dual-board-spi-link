@@ -6,6 +6,8 @@ The .bit and .hwh should share the same basename so Overlay.ip_dict contains
 the AXI-Lite IP address map.
 """
 
+import argparse
+import sys
 import time
 
 try:
@@ -74,6 +76,18 @@ DEFAULT_IP_CANDIDATES = (
     "axi_spi_link_tx_0",
     "pynq_spi_link_tx_top",
 )
+
+CORE_CLK_HZ = 100_000_000
+DEFAULT_SPI_CLOCK_DIV = 1
+
+
+def _parse_int(value):
+    return int(value, 0)
+
+
+def estimate_spi_sclk_hz(spi_clock_div, core_clk_hz=CORE_CLK_HZ):
+    div_limit = max(int(spi_clock_div), 1)
+    return float(core_clk_hz) / float(2 * (div_limit + 1))
 
 
 class SpiLinkTxController:
@@ -296,7 +310,7 @@ class SpiLinkTxController:
         retry_enable=False,
         cpu_managed_enable=False,
         max_retry=3,
-        spi_clock_div=200,
+        spi_clock_div=DEFAULT_SPI_CLOCK_DIV,
         timeout_cfg=100000,
     ):
         if payload_len < 0 or payload_len > 0xFFFF:
@@ -347,7 +361,7 @@ class SpiLinkTxController:
         pattern_type=0x00,
         retry_enable=False,
         max_retry=3,
-        spi_clock_div=200,
+        spi_clock_div=DEFAULT_SPI_CLOCK_DIV,
         timeout_cfg=100000,
         timeout_s=10.0,
         poll_interval_s=0.0001,
@@ -365,6 +379,11 @@ class SpiLinkTxController:
             spi_clock_div=spi_clock_div,
             timeout_cfg=timeout_cfg,
         )
+        print(
+            "TX clock: core_clk_hz={} spi_clock_div={} estimated_sclk_hz={:.3f}".format(
+                CORE_CLK_HZ, spi_clock_div, estimate_spi_sclk_hz(spi_clock_div)
+            )
+        )
         self.print_status()
         self.start_test()
         status = self.wait_done(timeout_s=timeout_s, poll_interval_s=poll_interval_s)
@@ -375,7 +394,7 @@ class SpiLinkTxController:
 
     def run_sweep(
         self,
-        clock_div_values=(200, 100, 50, 20, 10, 5, 2),
+        clock_div_values=(1, 2, 5, 10, 20, 50, 100, 200),
         payload_len=16,
         packet_num=1000,
         pattern_type=0x00,
@@ -427,7 +446,7 @@ class SpiLinkTxController:
         packet_num=10,
         pattern_type=0x00,
         max_retry=3,
-        spi_clock_div=200,
+        spi_clock_div=DEFAULT_SPI_CLOCK_DIV,
         timeout_cfg=100000,
         clear=True,
     ):
@@ -484,6 +503,57 @@ class SpiLinkTxController:
         self.pulse_ctrl(CTRL_POLL_RESPONSE)
         return self._wait_status_mask(STATUS_RESULT_READY, timeout_s, poll_interval_s)
 
+    def poll_response_fresh(self, timeout_s=1.0, poll_interval_s=0.0):
+        status = self.decode_status()
+        if not status["packet_sent"]:
+            raise RuntimeError("No sent packet result to poll")
+        if status["poll_busy"]:
+            raise RuntimeError("TX response poll path is busy")
+
+        initial_result_ready = status["result_ready"]
+        self.pulse_ctrl(CTRL_POLL_RESPONSE)
+
+        # A CPU-managed poll is only three SPI bytes. At high SPI rates Python
+        # can miss the short result_ready low pulse between two BUSY responses.
+        # In that case the old and new BUSY status are indistinguishable at
+        # MMIO granularity, but returning the settled post-poll status is the
+        # right behavior for the software retry loop.
+        if initial_result_ready:
+            settle_s = poll_interval_s if poll_interval_s > 0 else 0.0001
+            time.sleep(settle_s)
+            t0 = time.monotonic()
+            while True:
+                raw_status = self.read_reg(STATUS_OFFSET)
+                if (raw_status & STATUS_RESULT_READY) and not (raw_status & STATUS_POLL_BUSY):
+                    return raw_status
+                if time.monotonic() - t0 > timeout_s:
+                    raise TimeoutError(
+                        "Timed out waiting for settled response, last status=0x{:08X}".format(
+                            raw_status
+                        )
+                    )
+                if poll_interval_s > 0:
+                    time.sleep(poll_interval_s)
+
+        saw_result_clear = not initial_result_ready
+        t0 = time.monotonic()
+        while True:
+            raw_status = self.read_reg(STATUS_OFFSET)
+            if raw_status & STATUS_RESULT_READY:
+                if saw_result_clear:
+                    return raw_status
+            else:
+                saw_result_clear = True
+
+            if time.monotonic() - t0 > timeout_s:
+                raise TimeoutError(
+                    "Timed out waiting for fresh response, last status=0x{:08X}".format(
+                        raw_status
+                    )
+                )
+            if poll_interval_s > 0:
+                time.sleep(poll_interval_s)
+
     def retry_packet(self, timeout_s=1.0, poll_interval_s=0.0):
         status = self.decode_status()
         if not status["packet_ready"] or not status["result_ready"]:
@@ -503,7 +573,7 @@ class SpiLinkTxController:
         packet_num=10,
         pattern_type=0x00,
         max_retry=3,
-        spi_clock_div=200,
+        spi_clock_div=DEFAULT_SPI_CLOCK_DIV,
         timeout_cfg=100000,
         per_packet_timeout_s=1.0,
         poll_interval_s=0.0,
@@ -518,6 +588,12 @@ class SpiLinkTxController:
             spi_clock_div=spi_clock_div,
             timeout_cfg=timeout_cfg,
             clear=clear,
+        )
+        print(
+            "TX CPU-managed clock: core_clk_hz={} spi_clock_div={} "
+            "estimated_sclk_hz={:.3f}".format(
+                CORE_CLK_HZ, spi_clock_div, estimate_spi_sclk_hz(spi_clock_div)
+            )
         )
 
         software_retry_cnt = 0
@@ -573,6 +649,303 @@ class SpiLinkTxController:
         )
         return self.decode_status(), counters, metrics
 
+    def run_720x8_cpu_managed(
+        self,
+        rounds=720,
+        frames_per_round=8,
+        payload_len=90,
+        pattern_type=0x00,
+        max_retry=3,
+        spi_clock_div=1,
+        timeout_cfg=100000,
+        per_packet_timeout_s=1.0,
+        poll_interval_s=0.0,
+        deadline_ms=7.0,
+        clear=True,
+        progress_every=10,
+        verbose=False,
+        trace_timing=False,
+        trace_slow_ms=7.0,
+    ):
+        rounds = int(rounds)
+        frames_per_round = int(frames_per_round)
+        payload_len = int(payload_len)
+        total_packets = rounds * frames_per_round
+        deadline_s = float(deadline_ms) / 1000.0
+
+        if rounds <= 0:
+            raise ValueError("rounds must be positive")
+        if frames_per_round <= 0:
+            raise ValueError("frames_per_round must be positive")
+        if payload_len < 0 or payload_len > 0xFFFF:
+            raise ValueError("payload_len must fit in 16 bits")
+
+        self.configure_cpu_managed(
+            payload_len=payload_len,
+            packet_num=total_packets,
+            pattern_type=pattern_type,
+            max_retry=max_retry,
+            spi_clock_div=spi_clock_div,
+            timeout_cfg=timeout_cfg,
+            clear=clear,
+        )
+
+        print(
+            "TX 720x8 CPU-managed: rounds={} frames_per_round={} "
+            "payload_len={} total_packets={} core_clk_hz={} spi_clock_div={} "
+            "estimated_sclk_hz={:.3f} deadline_ms={:.3f}".format(
+                rounds,
+                frames_per_round,
+                payload_len,
+                total_packets,
+                CORE_CLK_HZ,
+                spi_clock_div,
+                estimate_spi_sclk_hz(spi_clock_div),
+                float(deadline_ms),
+            )
+        )
+
+        software_retry_cnt = 0
+        software_fail_cnt = 0
+        busy_response_cnt = 0
+        nack_result_cnt = 0
+        timeout_result_cnt = 0
+        invalid_response_cnt = 0
+        deadline_fail_rounds = 0
+        slow_rounds = 0
+        max_build_ms = 0.0
+        max_send_ms = 0.0
+        max_poll_ms = 0.0
+        max_accept_ms = 0.0
+        round_times_s = []
+        t_start = time.monotonic()
+
+        for round_idx in range(rounds):
+            t_round = time.monotonic()
+            round_trace = [] if trace_timing else None
+            for frame_idx in range(frames_per_round):
+                packet_idx = round_idx * frames_per_round + frame_idx
+                t_packet_start = time.monotonic()
+                t_op = t_packet_start
+                self.build_packet(
+                    timeout_s=per_packet_timeout_s,
+                    poll_interval_s=poll_interval_s,
+                )
+                build_ms = (time.monotonic() - t_op) * 1000.0
+                max_build_ms = max(max_build_ms, build_ms)
+                attempt = 0
+                t_op = time.monotonic()
+                self.send_once(
+                    timeout_s=per_packet_timeout_s,
+                    poll_interval_s=poll_interval_s,
+                )
+                send_ms = (time.monotonic() - t_op) * 1000.0
+                max_send_ms = max(max_send_ms, send_ms)
+                t_packet = time.monotonic()
+                poll_ms_total = 0.0
+                poll_count = 0
+                packet_busy_count = 0
+                accept_ms = 0.0
+                final_raw_status = 0
+
+                while True:
+                    t_op = time.monotonic()
+                    raw_status = self.poll_response_fresh(
+                        timeout_s=per_packet_timeout_s,
+                        poll_interval_s=poll_interval_s,
+                    )
+                    poll_elapsed_ms = (time.monotonic() - t_op) * 1000.0
+                    poll_ms_total += poll_elapsed_ms
+                    poll_count += 1
+                    max_poll_ms = max(max_poll_ms, poll_elapsed_ms)
+                    final_raw_status = raw_status
+                    status = self.decode_status(raw_status)
+                    if verbose:
+                        print(
+                            "round={} frame={} packet={} attempt={} status={}".format(
+                                round_idx, frame_idx, packet_idx, attempt, status
+                            )
+                        )
+
+                    if status["ack_ok"]:
+                        t_op = time.monotonic()
+                        self.accept_packet()
+                        accept_ms = (time.monotonic() - t_op) * 1000.0
+                        max_accept_ms = max(max_accept_ms, accept_ms)
+                        break
+
+                    if status["busy_response"]:
+                        busy_response_cnt += 1
+                        packet_busy_count += 1
+                        if time.monotonic() - t_packet > per_packet_timeout_s:
+                            self.drop_packet()
+                            raise TimeoutError(
+                                "Timed out polling BUSY response for packet {}".format(
+                                    packet_idx
+                                )
+                            )
+                        continue
+
+                    if status["nack"] or status["timeout"] or status["invalid_response"]:
+                        if status["nack"]:
+                            nack_result_cnt += 1
+                        if status["timeout"]:
+                            timeout_result_cnt += 1
+                        if status["invalid_response"]:
+                            invalid_response_cnt += 1
+                        if attempt < int(max_retry):
+                            software_retry_cnt += 1
+                            attempt += 1
+                            t_op = time.monotonic()
+                            self.retry_packet(
+                                timeout_s=per_packet_timeout_s,
+                                poll_interval_s=poll_interval_s,
+                            )
+                            retry_send_ms = (time.monotonic() - t_op) * 1000.0
+                            send_ms += retry_send_ms
+                            max_send_ms = max(max_send_ms, retry_send_ms)
+                            t_packet = time.monotonic()
+                            continue
+                        software_fail_cnt += 1
+                        self.drop_packet()
+                        break
+
+                    raise RuntimeError("Unexpected TX result status=0x{:08X}".format(raw_status))
+
+                packet_ms = (time.monotonic() - t_packet_start) * 1000.0
+                max_send_ms = max(max_send_ms, send_ms)
+                max_poll_ms = max(max_poll_ms, poll_ms_total)
+                if round_trace is not None:
+                    round_trace.append({
+                        "round_idx": round_idx,
+                        "frame_idx": frame_idx,
+                        "packet_idx": packet_idx,
+                        "build_ms": build_ms,
+                        "send_ms": send_ms,
+                        "poll_ms_total": poll_ms_total,
+                        "poll_count": poll_count,
+                        "busy_count": packet_busy_count,
+                        "accept_ms": accept_ms,
+                        "packet_ms": packet_ms,
+                        "status_raw": final_raw_status,
+                    })
+
+            elapsed_s = time.monotonic() - t_round
+            round_times_s.append(elapsed_s)
+            if elapsed_s > deadline_s:
+                deadline_fail_rounds += 1
+            elapsed_ms = elapsed_s * 1000.0
+            if elapsed_ms > float(trace_slow_ms):
+                slow_rounds += 1
+
+            if trace_timing:
+                round_build_ms = sum(item["build_ms"] for item in round_trace)
+                round_send_ms = sum(item["send_ms"] for item in round_trace)
+                round_poll_ms = sum(item["poll_ms_total"] for item in round_trace)
+                round_accept_ms = sum(item["accept_ms"] for item in round_trace)
+                round_busy_count = sum(item["busy_count"] for item in round_trace)
+                print(
+                    "TX timing round={} round_ms={:.3f} build_ms={:.3f} "
+                    "send_ms={:.3f} poll_ms={:.3f} accept_ms={:.3f} "
+                    "poll_count={} busy_count={}".format(
+                        round_idx,
+                        elapsed_ms,
+                        round_build_ms,
+                        round_send_ms,
+                        round_poll_ms,
+                        round_accept_ms,
+                        sum(item["poll_count"] for item in round_trace),
+                        round_busy_count,
+                    )
+                )
+                if elapsed_ms > float(trace_slow_ms):
+                    for item in round_trace:
+                        print(
+                            "TX timing detail round={round_idx} frame={frame_idx} "
+                            "packet={packet_idx} build_ms={build_ms:.3f} "
+                            "send_ms={send_ms:.3f} poll_ms_total={poll_ms_total:.3f} "
+                            "poll_count={poll_count} busy_count={busy_count} "
+                            "accept_ms={accept_ms:.3f} packet_ms={packet_ms:.3f} "
+                            "status_raw=0x{status_raw:08X}".format(**item)
+                        )
+
+            if progress_every and (
+                ((round_idx + 1) % int(progress_every) == 0) or
+                (round_idx + 1 == rounds)
+            ):
+                print(
+                    "TX progress round={}/{} last_round_ms={:.3f} "
+                    "deadline_fail_rounds={}".format(
+                        round_idx + 1,
+                        rounds,
+                        elapsed_s * 1000.0,
+                        deadline_fail_rounds,
+                    )
+                )
+
+        counters = self.print_counters()
+        metrics = self.compute_link_metrics(counters, payload_len, retry_enable=True)
+        total_elapsed_s = time.monotonic() - t_start
+        max_round_s = max(round_times_s) if round_times_s else 0.0
+        avg_round_s = sum(round_times_s) / float(len(round_times_s) or 1)
+        metrics.update({
+            "rounds": rounds,
+            "frames_per_round": frames_per_round,
+            "packet_num": total_packets,
+            "payload_len": payload_len,
+            "deadline_ms": float(deadline_ms),
+            "deadline_fail_rounds": deadline_fail_rounds,
+            "max_round_ms": max_round_s * 1000.0,
+            "avg_round_ms": avg_round_s * 1000.0,
+            "elapsed_s": total_elapsed_s,
+            "software_retry_cnt": software_retry_cnt,
+            "software_fail_cnt": software_fail_cnt,
+            "busy_response_cnt": busy_response_cnt,
+            "nack_result_cnt": nack_result_cnt,
+            "timeout_result_cnt": timeout_result_cnt,
+            "invalid_response_cnt": invalid_response_cnt,
+            "max_build_ms": max_build_ms,
+            "max_send_ms": max_send_ms,
+            "max_poll_ms": max_poll_ms,
+            "max_accept_ms": max_accept_ms,
+            "slow_rounds": slow_rounds,
+        })
+        final_pass = (
+            int(counters["tx_packet_cnt"]) == total_packets and
+            software_fail_cnt == 0 and
+            deadline_fail_rounds == 0
+        )
+        metrics["final_pass"] = final_pass
+        self.print_metrics(metrics, retry_enable=True)
+        print(
+            "TX 720x8 summary: packets={} rounds={} deadline_fail_rounds={} "
+            "max_round_ms={:.3f} avg_round_ms={:.3f} elapsed_s={:.6f} "
+            "software_retry_cnt={} software_fail_cnt={} busy_response_cnt={} "
+            "nack_result_cnt={} timeout_result_cnt={} invalid_response_cnt={} "
+            "max_build_ms={:.3f} max_send_ms={:.3f} max_poll_ms={:.3f} "
+            "max_accept_ms={:.3f} slow_rounds={} "
+            "final_pass={}".format(
+                total_packets,
+                rounds,
+                deadline_fail_rounds,
+                metrics["max_round_ms"],
+                metrics["avg_round_ms"],
+                total_elapsed_s,
+                software_retry_cnt,
+                software_fail_cnt,
+                busy_response_cnt,
+                nack_result_cnt,
+                timeout_result_cnt,
+                invalid_response_cnt,
+                max_build_ms,
+                max_send_ms,
+                max_poll_ms,
+                max_accept_ms,
+                slow_rounds,
+                final_pass,
+            )
+        )
+        return self.decode_status(), counters, metrics
 
 def load_controller(
     bitfile="spi_link_tx_pynq.bit",
@@ -591,5 +964,54 @@ def load_controller(
 
 
 if __name__ == "__main__":
-    ctrl = load_controller()
-    ctrl.run_test(payload_len=16, packet_num=10, spi_clock_div=200)
+    parser = argparse.ArgumentParser(description="PYNQ SPI link TX control")
+    parser.add_argument("--bitfile", default="spi_link_tx_pynq.bit")
+    parser.add_argument("--ip-name", default=None)
+    parser.add_argument("--base-addr", type=_parse_int, default=None)
+    parser.add_argument("--addr-range", type=_parse_int, default=0x10000)
+    parser.add_argument("--no-download", action="store_true")
+    parser.add_argument("--run-720x8", action="store_true")
+    parser.add_argument("--rounds", type=int, default=720)
+    parser.add_argument("--frames-per-round", type=int, default=8)
+    parser.add_argument("--payload-len", type=int, default=90)
+    parser.add_argument("--pattern-type", type=_parse_int, default=0x00)
+    parser.add_argument("--max-retry", type=int, default=3)
+    parser.add_argument("--spi-clock-div", type=int, default=DEFAULT_SPI_CLOCK_DIV)
+    parser.add_argument("--timeout-cfg", type=_parse_int, default=100000)
+    parser.add_argument("--per-packet-timeout-s", type=float, default=1.0)
+    parser.add_argument("--poll-interval-s", type=float, default=0.0)
+    parser.add_argument("--deadline-ms", type=float, default=7.0)
+    parser.add_argument("--progress-every", type=int, default=10)
+    parser.add_argument("--trace-timing", action="store_true")
+    parser.add_argument("--trace-slow-ms", type=float, default=7.0)
+    parser.add_argument("--verbose", action="store_true")
+    args = parser.parse_args()
+
+    ctrl = load_controller(
+        bitfile=args.bitfile,
+        ip_name=args.ip_name,
+        base_addr=args.base_addr,
+        addr_range=args.addr_range,
+        download=not args.no_download,
+    )
+    if args.run_720x8:
+        _, _, metrics = ctrl.run_720x8_cpu_managed(
+            rounds=args.rounds,
+            frames_per_round=args.frames_per_round,
+            payload_len=args.payload_len,
+            pattern_type=args.pattern_type,
+            max_retry=args.max_retry,
+            spi_clock_div=args.spi_clock_div,
+            timeout_cfg=args.timeout_cfg,
+            per_packet_timeout_s=args.per_packet_timeout_s,
+            poll_interval_s=args.poll_interval_s,
+            deadline_ms=args.deadline_ms,
+            progress_every=args.progress_every,
+            verbose=args.verbose,
+            trace_timing=args.trace_timing,
+            trace_slow_ms=args.trace_slow_ms,
+        )
+        if not metrics["final_pass"]:
+            sys.exit(1)
+    else:
+        ctrl.run_test(payload_len=16, packet_num=10, spi_clock_div=DEFAULT_SPI_CLOCK_DIV)

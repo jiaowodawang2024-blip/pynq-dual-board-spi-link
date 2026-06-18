@@ -8,6 +8,82 @@ set module_ip_name "tx_pynq_bd_pynq_spi_link_tx_top_0_0"
 set module_wrapper "E:/Xilinx/spi_link_tx_top/spi_link_tx_top/spi_link_tx_top.srcs/sources_1/bd/tx_pynq_bd/ip/${module_ip_name}/synth/${module_ip_name}.v"
 set module_dcp "E:/Xilinx/spi_link_tx_top/spi_link_tx_top/spi_link_tx_top.srcs/sources_1/bd/tx_pynq_bd/ip/${module_ip_name}/${module_ip_name}.dcp"
 set rtl_dir "E:/Xilinx/rtl"
+set core_clk_mhz 100.0
+set core_clk_hz 100000000
+set ila_depth 32768
+
+proc set_freq_hz_if_present {objects hz} {
+    foreach obj $objects {
+        if {[llength $obj] == 0} {
+            continue
+        }
+        catch {set_property CONFIG.FREQ_HZ $hz $obj}
+        catch {set_property FREQ_HZ $hz $obj}
+    }
+}
+
+proc assert_freq_hz_if_present {label obj expected_hz} {
+    if {[llength $obj] == 0} {
+        error "Missing BD object for $label"
+    }
+    set freq_hz ""
+    catch {set freq_hz [get_property CONFIG.FREQ_HZ $obj]}
+    if {$freq_hz eq ""} {
+        catch {set freq_hz [get_property FREQ_HZ $obj]}
+    }
+    if {$freq_hz ne "" && [expr {int($freq_hz) != int($expected_hz)}]} {
+        error "$label FREQ_HZ is $freq_hz, expected $expected_hz"
+    }
+}
+
+proc force_tx_bd_core_clock {module_cell core_clk_mhz core_clk_hz} {
+    set ps [get_bd_cells -quiet processing_system7_0]
+    if {[llength $ps] != 1} {
+        error "Cannot find processing_system7_0 in TX BD"
+    }
+    set_property -dict [list \
+        CONFIG.PCW_USE_M_AXI_GP0 {1} \
+        CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ $core_clk_mhz \
+    ] $ps
+
+    set clock_objects [list]
+    foreach pin_name [list \
+        processing_system7_0/M_AXI_GP0_ACLK \
+        ps7_0_axi_periph/ACLK \
+        ps7_0_axi_periph/S00_ACLK \
+        ps7_0_axi_periph/M00_ACLK \
+        rst_ps7_0_50M/slowest_sync_clk \
+        ${module_cell}/S_AXI_ACLK \
+        ila_tx_pins/clk \
+    ] {
+        foreach pin [get_bd_pins -quiet $pin_name] {
+            lappend clock_objects $pin
+        }
+    }
+    foreach intf_name [list \
+        processing_system7_0/M_AXI_GP0 \
+        ps7_0_axi_periph/S00_AXI \
+        ps7_0_axi_periph/M00_AXI \
+        ${module_cell}/S_AXI \
+    ] {
+        foreach intf [get_bd_intf_pins -quiet $intf_name] {
+            lappend clock_objects $intf
+        }
+    }
+    set_freq_hz_if_present $clock_objects $core_clk_hz
+}
+
+proc assert_tx_bd_core_clock {module_cell core_clk_mhz core_clk_hz} {
+    set ps [get_bd_cells -quiet processing_system7_0]
+    set ps_freq [get_property CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ $ps]
+    if {[expr {abs(double($ps_freq) - double($core_clk_mhz)) > 0.001}]} {
+        error "FCLK_CLK0 is $ps_freq MHz, expected $core_clk_mhz MHz"
+    }
+    assert_freq_hz_if_present "${module_cell}/S_AXI_ACLK" \
+        [get_bd_pins -quiet ${module_cell}/S_AXI_ACLK] $core_clk_hz
+    assert_freq_hz_if_present "${module_cell}/S_AXI" \
+        [get_bd_intf_pins -quiet ${module_cell}/S_AXI] $core_clk_hz
+}
 
 open_project $project_path
 
@@ -28,6 +104,7 @@ if {[llength $bd_file] == 0} {
     error "Cannot find ${bd_name}.bd in project"
 }
 open_bd_design $bd_file
+force_tx_bd_core_clock $module_cell $core_clk_mhz $core_clk_hz
 set old_ila_cell [get_bd_cells -quiet $old_bd_ila]
 if {[llength $old_ila_cell] != 0} {
     puts "INFO: Removing old BD ILA $old_bd_ila"
@@ -44,41 +121,44 @@ if {[llength [get_ips -quiet $ip_name]] == 0} {
 }
 
 set ip [get_ips $ip_name]
-set ip_file [get_files -quiet "*/${ip_name}.xci"]
-if {[llength $ip_file] != 0} {
-    set_property generate_synth_checkpoint 1 $ip_file
+set ip_file {}
+foreach candidate [get_files -quiet -of_objects $ip] {
+    if {[string equal -nocase [file extension $candidate] ".xci"]} {
+        lappend ip_file $candidate
+    }
 }
+if {[llength $ip_file] == 0} {
+    set ip_file [get_files -quiet "*/${ip_name}.xci"]
+}
+if {[llength $ip_file] != 1} {
+    error "Expected one ${ip_name}.xci for $ip_name, found: $ip_file"
+}
+set_property generate_synth_checkpoint 1 $ip_file
 set_property -dict [list \
-    CONFIG.C_NUM_OF_PROBES {22} \
-    CONFIG.C_DATA_DEPTH {32768} \
+    CONFIG.C_NUM_OF_PROBES {16} \
+    CONFIG.C_DATA_DEPTH $ila_depth \
     CONFIG.C_PROBE0_WIDTH {1} \
     CONFIG.C_PROBE1_WIDTH {1} \
     CONFIG.C_PROBE2_WIDTH {1} \
     CONFIG.C_PROBE3_WIDTH {1} \
     CONFIG.C_PROBE4_WIDTH {4} \
-    CONFIG.C_PROBE5_WIDTH {2} \
+    CONFIG.C_PROBE5_WIDTH {1} \
     CONFIG.C_PROBE6_WIDTH {1} \
     CONFIG.C_PROBE7_WIDTH {1} \
-    CONFIG.C_PROBE8_WIDTH {1} \
-    CONFIG.C_PROBE9_WIDTH {8} \
-    CONFIG.C_PROBE10_WIDTH {8} \
-    CONFIG.C_PROBE11_WIDTH {4} \
+    CONFIG.C_PROBE8_WIDTH {8} \
+    CONFIG.C_PROBE9_WIDTH {4} \
+    CONFIG.C_PROBE10_WIDTH {1} \
+    CONFIG.C_PROBE11_WIDTH {1} \
     CONFIG.C_PROBE12_WIDTH {1} \
     CONFIG.C_PROBE13_WIDTH {1} \
-    CONFIG.C_PROBE14_WIDTH {1} \
+    CONFIG.C_PROBE14_WIDTH {8} \
     CONFIG.C_PROBE15_WIDTH {1} \
-    CONFIG.C_PROBE16_WIDTH {8} \
-    CONFIG.C_PROBE17_WIDTH {1} \
-    CONFIG.C_PROBE18_WIDTH {32} \
-    CONFIG.C_PROBE19_WIDTH {16} \
-    CONFIG.C_PROBE20_WIDTH {32} \
-    CONFIG.C_PROBE21_WIDTH {8} \
 ] $ip
-
-set ip_file [get_files -quiet "*/${ip_name}.xci"]
-if {[llength $ip_file] != 0} {
-    set_property generate_synth_checkpoint 1 $ip_file
+if {[expr {int([get_property CONFIG.C_DATA_DEPTH $ip]) != int($ila_depth)}]} {
+    error "$ip C_DATA_DEPTH is [get_property CONFIG.C_DATA_DEPTH $ip], expected $ila_depth"
 }
+
+set_property generate_synth_checkpoint 1 $ip_file
 generate_target all $ip_file
 export_ip_user_files -of_objects $ip_file -no_script -sync -force -quiet
 update_compile_order -fileset sources_1
@@ -114,6 +194,7 @@ if {[catch {update_module_reference $cell} update_result]} {
     puts "INFO: update_module_reference result: $update_result"
 }
 validate_bd_design
+assert_tx_bd_core_clock $module_cell $core_clk_mhz $core_clk_hz
 save_bd_design
 puts "INFO: Regenerating BD output products"
 generate_target all $bd_file
@@ -127,6 +208,7 @@ if {![file exists $module_wrapper]} {
 puts "INFO: Rebuilding module-reference OOC DCP with TX ILA black box"
 close_project
 create_project -in_memory -part xc7z020clg400-1
+set_property verilog_define {TX_ACK_ILA} [current_fileset]
 read_verilog [list \
     "${rtl_dir}/crc16_ccitt.v" \
     "${rtl_dir}/simple_reg_if.v" \

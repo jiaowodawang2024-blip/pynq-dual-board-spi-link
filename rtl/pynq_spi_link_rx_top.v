@@ -120,6 +120,19 @@ module pynq_spi_link_rx_top #(
     assign led_error_seen     = core_reg_rd_data_w[10] | core_reg_rd_data_w[11] |
                                 core_reg_rd_data_w[12];
 
+    ila_0 u_ila_0 (
+        .clk    (S_AXI_ACLK),
+        .probe0 (spi_cs_n),
+        .probe1 (spi_sclk),
+        .probe2 (spi_mosi),
+        .probe3 (spi_miso),
+        .probe4 (dbg_rx_valid_w),
+        .probe5 (dbg_rx_data_w),
+        .probe6 (dbg_packet_done_w),
+        .probe7 (dbg_ack_valid_w),
+        .probe8 (dbg_ack_data_w)
+    );
+
     spi_link_rx_top u_spi_link_rx_top (
         .clk         (S_AXI_ACLK),
         .rst_n       (S_AXI_ARESETN),

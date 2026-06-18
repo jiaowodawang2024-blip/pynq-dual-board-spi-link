@@ -34,8 +34,6 @@ module spi_link_rx_top #(
     output            rx_payload_last
 );
     localparam MAX_ARQ_PAYLOAD_LEN = 16'd1024;
-    localparam RX_FIFO_DEPTH = 4096;
-    localparam [12:0] RX_FIFO_DEPTH_COUNT = 13'd4096;
     localparam POLL_MAGIC = 8'hC3;
     localparam POLL_CMD   = 8'hA7;
     localparam RESP_ACK   = 8'h79;
@@ -108,29 +106,12 @@ module spi_link_rx_top #(
     reg        response_valid_q;
     reg [7:0]  response_code_q;
     reg        response_no_space_q;
-    reg        commit_busy_q;
-    reg [10:0] commit_rd_ptr_q;
     reg [7:0]  candidate_mem_q [0:MAX_ARQ_PAYLOAD_LEN-1];
-    reg [7:0]  rx_fifo_data_q [0:RX_FIFO_DEPTH-1];
-    reg        rx_fifo_last_q [0:RX_FIFO_DEPTH-1];
-    reg [11:0] rx_fifo_wr_ptr_q;
-    reg [11:0] rx_fifo_rd_ptr_q;
-    reg [12:0] rx_fifo_count_q;
-    reg [7:0]  rx_payload_data_q;
-    reg        rx_payload_valid_q;
-    reg        rx_payload_last_q;
     reg [31:0] rx_ack_commit_cnt_q;
     reg [31:0] rx_nack_drop_cnt_q;
     reg [31:0] rx_busy_hold_cnt_q;
     wire       candidate_store_w;
     wire       pending_checks_ok_w;
-    wire [12:0] rx_fifo_space_w;
-    wire       rx_payload_fire_w;
-    wire       rx_output_load_w;
-    wire [12:0] rx_fifo_count_after_load_w;
-    wire       commit_has_byte_w;
-    wire       rx_fifo_push_w;
-    wire       commit_last_byte_w;
 
     assign rst_core_n_w = rst_n && !sw_reset_pulse_w;
     assign expected_packet_w = have_expected_q && (packet_id_w == expected_packet_id_q);
@@ -147,32 +128,21 @@ module spi_link_rx_top #(
                                (poll_mode_q || poll_first_byte_w));
     assign pending_checks_ok_w = pending_valid_q && !pending_header_error_q &&
                                  !pending_length_error_q && !pending_crc_error_q;
-    assign rx_fifo_space_w = RX_FIFO_DEPTH_COUNT - rx_fifo_count_q;
-    assign rx_payload_fire_w = rx_payload_valid_q && rx_payload_ready;
-    assign rx_output_load_w = (!rx_payload_valid_q || rx_payload_ready) &&
-                              (rx_fifo_count_q != 13'd0);
-    assign rx_fifo_count_after_load_w = rx_fifo_count_q -
-                                        (rx_output_load_w ? 13'd1 : 13'd0);
-    assign commit_has_byte_w = commit_busy_q && (commit_rd_ptr_q < pending_payload_len_q[10:0]);
-    assign rx_fifo_push_w = commit_has_byte_w &&
-                            (rx_fifo_count_after_load_w < RX_FIFO_DEPTH_COUNT);
-    assign commit_last_byte_w = rx_fifo_push_w &&
-                                ((commit_rd_ptr_q + 11'd1) >= pending_payload_len_q[10:0]);
     assign candidate_store_w = cfg_cpu_managed_enable_w && payload_valid_w &&
-                               !packet_pending_q && !commit_busy_q &&
+                               !packet_pending_q &&
                                (payload_index_w < MAX_ARQ_PAYLOAD_LEN);
     assign poll_response_code_w = response_valid_q ? response_code_q : RESP_BUSY;
     assign poll_response_load_w = cfg_cpu_managed_enable_w && poll_mode_q && rx_valid_w &&
                                   (spi_byte_index_q == 2'd1) && (rx_data_w == POLL_CMD);
     assign tx_ack_valid_w = cfg_cpu_managed_enable_w ? poll_response_load_w : ack_valid_w;
     assign tx_ack_data_w  = cfg_cpu_managed_enable_w ? poll_response_code_w : ack_data_w;
-    assign rx_payload_valid = rx_payload_valid_q;
-    assign rx_payload_data  = rx_payload_data_q;
-    assign rx_payload_last  = rx_payload_last_q;
+    assign rx_payload_valid = 1'b0;
+    assign rx_payload_data  = 8'h00;
+    assign rx_payload_last  = 1'b0;
     assign status_w     = cfg_cpu_managed_enable_w ?
                            {17'h00000, cfg_cpu_managed_enable_w, response_no_space_q,
-                            commit_busy_q, response_valid_q, pending_checks_ok_w,
-                            packet_pending_q, (rx_fifo_count_q != 13'd0),
+                            1'b0, response_valid_q, pending_checks_ok_w,
+                            packet_pending_q, 1'b0,
                             poll_mode_q, pending_crc_error_q, pending_length_error_q,
                             pending_header_error_q, (response_code_q == RESP_BUSY),
                             (response_code_q == RESP_NACK), (response_code_q == RESP_ACK),
@@ -215,11 +185,11 @@ module spi_link_rx_top #(
                  pending_packet_id_q} :
                 {13'h0000, run_error_q, run_done_q, run_active_q, expected_packet_id_q}),
         .stat15(cfg_cpu_managed_enable_w ?
-                {13'h0000, packet_pending_q, response_valid_q, commit_busy_q,
+                {13'h0000, packet_pending_q, response_valid_q, 1'b0,
                  pending_payload_len_q} :
                 {16'h0000, last_acked_packet_id_q}),
-        .stat16({19'h00000, rx_fifo_count_q}),
-        .stat17({19'h00000, rx_fifo_space_w}),
+        .stat16(32'h0000_0000),
+        .stat17(32'h0000_1000),
         .stat18(rx_ack_commit_cnt_q),
         .stat19({rx_busy_hold_cnt_q[15:0], rx_nack_drop_cnt_q[15:0]})
     );
@@ -299,14 +269,6 @@ module spi_link_rx_top #(
             response_valid_q      <= 1'b0;
             response_code_q       <= RESP_BUSY;
             response_no_space_q   <= 1'b0;
-            commit_busy_q         <= 1'b0;
-            commit_rd_ptr_q       <= 11'h000;
-            rx_fifo_wr_ptr_q      <= 12'h000;
-            rx_fifo_rd_ptr_q      <= 12'h000;
-            rx_fifo_count_q       <= 13'h0000;
-            rx_payload_data_q     <= 8'h00;
-            rx_payload_valid_q    <= 1'b0;
-            rx_payload_last_q     <= 1'b0;
             rx_ack_commit_cnt_q   <= 32'h0000_0000;
             rx_nack_drop_cnt_q    <= 32'h0000_0000;
             rx_busy_hold_cnt_q    <= 32'h0000_0000;
@@ -324,14 +286,6 @@ module spi_link_rx_top #(
             response_valid_q      <= 1'b0;
             response_code_q       <= RESP_BUSY;
             response_no_space_q   <= 1'b0;
-            commit_busy_q         <= 1'b0;
-            commit_rd_ptr_q       <= 11'h000;
-            rx_fifo_wr_ptr_q      <= 12'h000;
-            rx_fifo_rd_ptr_q      <= 12'h000;
-            rx_fifo_count_q       <= 13'h0000;
-            rx_payload_data_q     <= 8'h00;
-            rx_payload_valid_q    <= 1'b0;
-            rx_payload_last_q     <= 1'b0;
             rx_ack_commit_cnt_q   <= 32'h0000_0000;
             rx_nack_drop_cnt_q    <= 32'h0000_0000;
             rx_busy_hold_cnt_q    <= 32'h0000_0000;
@@ -348,30 +302,6 @@ module spi_link_rx_top #(
                 end
             end
 
-            if (rx_output_load_w) begin
-                rx_payload_data_q  <= rx_fifo_data_q[rx_fifo_rd_ptr_q];
-                rx_payload_last_q  <= rx_fifo_last_q[rx_fifo_rd_ptr_q];
-                rx_payload_valid_q <= 1'b1;
-                rx_fifo_rd_ptr_q <= rx_fifo_rd_ptr_q + 12'd1;
-            end else if (rx_payload_fire_w) begin
-                rx_payload_valid_q <= 1'b0;
-            end
-            if (rx_fifo_push_w) begin
-`ifndef SYNTHESIS
-                if ($test$plusargs("TRACE_ARQ_PAYLOAD") && (rx_fifo_wr_ptr_q < 12'd16)) begin
-                    $display("TRACE_RX_PUSH wr=%0d rd=%0d data=0x%02x",
-                             rx_fifo_wr_ptr_q, commit_rd_ptr_q, candidate_mem_q[commit_rd_ptr_q]);
-                end
-`endif
-                rx_fifo_data_q[rx_fifo_wr_ptr_q] <= candidate_mem_q[commit_rd_ptr_q];
-                rx_fifo_last_q[rx_fifo_wr_ptr_q] <= commit_last_byte_w;
-                rx_fifo_wr_ptr_q <= rx_fifo_wr_ptr_q + 12'd1;
-                commit_rd_ptr_q  <= commit_rd_ptr_q + 11'd1;
-            end
-            rx_fifo_count_q <= rx_fifo_count_q -
-                               (rx_output_load_w ? 13'd1 : 13'd0) +
-                               (rx_fifo_push_w ? 13'd1 : 13'd0);
-
             if (cfg_cpu_managed_enable_w && candidate_store_w) begin
 `ifndef SYNTHESIS
                 if ($test$plusargs("TRACE_ARQ_PAYLOAD") && (payload_index_w < 16'd16)) begin
@@ -383,7 +313,7 @@ module spi_link_rx_top #(
             end
 
             if (cfg_cpu_managed_enable_w && packet_done_w) begin
-                if (!packet_pending_q && !commit_busy_q) begin
+                if (!packet_pending_q) begin
                     packet_pending_q       <= 1'b1;
                     pending_valid_q        <= !(header_error_w || length_error_w || crc_error_w);
                     pending_header_error_q <= header_error_w;
@@ -402,15 +332,6 @@ module spi_link_rx_top #(
                 end
             end
 
-            if (commit_last_byte_w || (commit_busy_q && (pending_payload_len_q == 16'h0000))) begin
-                commit_busy_q      <= 1'b0;
-                commit_rd_ptr_q    <= 11'h000;
-                packet_pending_q   <= 1'b0;
-                response_valid_q   <= 1'b1;
-                response_code_q    <= RESP_ACK;
-                response_no_space_q <= 1'b0;
-            end
-
             if (cfg_cpu_managed_enable_w && rx_clear_response_pulse_w) begin
                 response_valid_q    <= 1'b0;
                 response_code_q     <= RESP_BUSY;
@@ -421,8 +342,6 @@ module spi_link_rx_top #(
                 rx_busy_hold_cnt_q  <= rx_busy_hold_cnt_q + 32'h0000_0001;
             end else if (cfg_cpu_managed_enable_w && rx_nack_drop_pulse_w) begin
                 packet_pending_q    <= 1'b0;
-                commit_busy_q       <= 1'b0;
-                commit_rd_ptr_q     <= 11'h000;
                 response_valid_q    <= 1'b1;
                 response_code_q     <= RESP_NACK;
                 response_no_space_q <= 1'b0;
@@ -439,18 +358,12 @@ module spi_link_rx_top #(
                     rx_nack_drop_cnt_q  <= rx_nack_drop_cnt_q + 32'h0000_0001;
                 end
             end else if (cfg_cpu_managed_enable_w && rx_ack_commit_pulse_w) begin
-                if (packet_pending_q && pending_checks_ok_w &&
-                    (rx_fifo_space_w >= {2'b00, pending_payload_len_q[10:0]})) begin
-                    response_valid_q    <= (pending_payload_len_q == 16'h0000);
-                    response_code_q     <= (pending_payload_len_q == 16'h0000) ? RESP_ACK : RESP_BUSY;
+                if (packet_pending_q && pending_checks_ok_w) begin
+                    packet_pending_q    <= 1'b0;
+                    response_valid_q    <= 1'b1;
+                    response_code_q     <= RESP_ACK;
                     response_no_space_q <= 1'b0;
                     rx_ack_commit_cnt_q <= rx_ack_commit_cnt_q + 32'h0000_0001;
-                    if (pending_payload_len_q == 16'h0000) begin
-                        packet_pending_q <= 1'b0;
-                    end else begin
-                        commit_busy_q   <= 1'b1;
-                        commit_rd_ptr_q <= 11'h000;
-                    end
                 end else begin
                     response_valid_q    <= 1'b1;
                     response_code_q     <= RESP_BUSY;

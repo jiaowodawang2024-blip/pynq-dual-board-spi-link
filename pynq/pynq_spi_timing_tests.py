@@ -5,7 +5,7 @@ import time
 
 
 DEFAULT_CONFIG = {
-    "core_clk_hz": 200_000_000,
+    "core_clk_hz": 100_000_000,
     "limit_ms": 13.0,
     "payload_len": 15,
     "packet_num": 360,

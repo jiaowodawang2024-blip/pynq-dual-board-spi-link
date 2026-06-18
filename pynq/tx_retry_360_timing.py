@@ -12,7 +12,12 @@ The frame is configured as 24 bytes total:
 
 import time
 
-from pynq_spi_tx_control import load_controller
+from pynq_spi_tx_control import (
+    CORE_CLK_HZ,
+    DEFAULT_SPI_CLOCK_DIV,
+    estimate_spi_sclk_hz,
+    load_controller,
+)
 
 
 PAYLOAD_LEN = 15
@@ -21,7 +26,7 @@ CHECKPOINT_FRAME = 260
 PATTERN_TYPE = 0x00
 RETRY_ENABLE = True
 MAX_RETRY = 3
-SPI_CLOCK_DIV = 200
+SPI_CLOCK_DIV = DEFAULT_SPI_CLOCK_DIV
 TIMEOUT_CFG = 100000
 TEST_TIMEOUT_S = 30.0
 POLL_INTERVAL_S = 0.0001
@@ -62,13 +67,16 @@ def main():
     print("== 360-frame retry timing test ==")
     print(
         "config: payload_len={} total_frame_bytes={} packet_num={} "
-        "retry_enable={} max_retry={} spi_clock_div={} timeout_cfg={}".format(
+        "retry_enable={} max_retry={} core_clk_hz={} spi_clock_div={} "
+        "estimated_sclk_hz={:.3f} timeout_cfg={}".format(
             PAYLOAD_LEN,
             7 + PAYLOAD_LEN + 2,
             PACKET_NUM,
             RETRY_ENABLE,
             MAX_RETRY,
+            CORE_CLK_HZ,
             SPI_CLOCK_DIV,
+            estimate_spi_sclk_hz(SPI_CLOCK_DIV),
             TIMEOUT_CFG,
         )
     )

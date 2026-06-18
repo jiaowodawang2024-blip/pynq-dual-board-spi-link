@@ -100,6 +100,21 @@ module pynq_spi_link_tx_top #(
     assign led_error       = core_debug_status_w[2];
     assign led_waiting_ack = core_debug_status_w[3];
 
+`ifdef TX_WRAPPER_ILA
+    ila_0 u_ila_0 (
+        .clk    (S_AXI_ACLK),
+        .probe0 (spi_cs_n),
+        .probe1 (spi_sclk),
+        .probe2 (spi_mosi),
+        .probe3 (spi_miso),
+        .probe4 (core_debug_status_w[0]),
+        .probe5 (core_debug_status_w[7:0]),
+        .probe6 (reg_wr_en_q),
+        .probe7 (reg_rd_en_q),
+        .probe8 (core_debug_status_w[15:8])
+    );
+`endif
+
     spi_link_tx_top u_spi_link_tx_top (
         .clk         (S_AXI_ACLK),
         .rst_n       (S_AXI_ARESETN),

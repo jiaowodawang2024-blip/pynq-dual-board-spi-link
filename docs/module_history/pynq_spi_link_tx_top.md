@@ -33,6 +33,15 @@ core register bus.
 
 ## Modification Log
 
+### 2026-06-14
+
+- Added a wrapper-level `ila_0` instance for PYNQ board debug. The probe map is
+  SPI pins plus TX status low/high bytes and AXI register read/write pulses.
+- Kept the existing TX core `ila_tx_ack` untouched; this wrapper ILA gives a
+  board-level trigger surface around Python/MMIO control.
+- Verified with local Icarus compile using temporary `ila_0` and `ila_tx_ack`
+  stubs.
+
 ### 2026-05-31
 
 - Added AXI-Lite to simplified-register-bus wrapper for PYNQ Python control.

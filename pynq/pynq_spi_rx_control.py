@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """PYNQ MMIO control helper for the CPU-managed SPI link RX side."""
 
+import argparse
+import sys
 import time
 
 try:
@@ -72,6 +74,10 @@ DEFAULT_IP_CANDIDATES = (
     "axi_spi_link_rx_0",
     "pynq_spi_link_rx_top",
 )
+
+
+def _parse_int(value):
+    return int(value, 0)
 
 
 class SpiLinkRxController:
@@ -198,6 +204,9 @@ class SpiLinkRxController:
         self.pulse_ctrl(CTRL_ACK_COMMIT)
         return self.wait_response_valid(timeout_s, poll_interval_s)
 
+    def ack_commit_fast(self):
+        self.pulse_ctrl(CTRL_ACK_COMMIT)
+
     def ack_only(self, timeout_s=1.0, poll_interval_s=0.0):
         self.pulse_ctrl(CTRL_ACK_ONLY)
         return self.wait_response_valid(timeout_s, poll_interval_s)
@@ -205,6 +214,9 @@ class SpiLinkRxController:
     def nack_drop(self, timeout_s=1.0, poll_interval_s=0.0):
         self.pulse_ctrl(CTRL_NACK_DROP)
         return self.wait_response_valid(timeout_s, poll_interval_s)
+
+    def nack_drop_fast(self):
+        self.pulse_ctrl(CTRL_NACK_DROP)
 
     def busy_hold(self, timeout_s=1.0, poll_interval_s=0.0):
         self.pulse_ctrl(CTRL_BUSY_HOLD)
@@ -235,6 +247,39 @@ class SpiLinkRxController:
                 time.sleep(poll_interval_s)
         return bytes(data)
 
+    def read_payload_exact(self, expected_len, timeout_s=1.0, poll_interval_s=0.0):
+        expected_len = int(expected_len)
+        data = bytearray()
+        last_seen = False
+        t0 = time.monotonic()
+        while len(data) < expected_len:
+            valid, _ = self.payload_available()
+            if valid:
+                byte, last = self.read_payload_byte()
+                data.append(byte)
+                last_seen = bool(last)
+                if last and len(data) != expected_len:
+                    raise RuntimeError(
+                        "RX payload ended early: got {} expected {}".format(
+                            len(data), expected_len
+                        )
+                    )
+                continue
+            if time.monotonic() - t0 > timeout_s:
+                raise TimeoutError(
+                    "Timed out reading RX payload: got {} expected {}".format(
+                        len(data), expected_len
+                    )
+                )
+            if poll_interval_s > 0:
+                time.sleep(poll_interval_s)
+
+        if expected_len > 0 and not last_seen:
+            raise RuntimeError(
+                "RX payload did not assert last on byte {}".format(expected_len - 1)
+            )
+        return bytes(data)
+
     def counters(self):
         busy_drop = self.read_reg(RX_BUSY_DROP_CNT_OFFSET)
         return {
@@ -261,6 +306,75 @@ class SpiLinkRxController:
             "rx_busy_hold_cnt": (busy_drop >> 16) & 0xFFFF,
         }
 
+    def debug_snapshot(self):
+        busy_drop = self.read_reg(RX_BUSY_DROP_CNT_OFFSET)
+        raw_status = self.read_reg(STATUS_OFFSET)
+        pending_meta = self.read_reg(PENDING_META_OFFSET)
+        pending_len_raw = self.read_reg(PENDING_LEN_OFFSET)
+        return {
+            "status_raw": raw_status,
+            "status": self.decode_status(raw_status),
+            "pending_meta": pending_meta,
+            "pending_len_raw": pending_len_raw,
+            "pending_packet_id": pending_meta & 0xFFFF,
+            "response_code": (pending_meta >> 16) & 0xFF,
+            "response_no_space_meta": bool(pending_meta & (1 << 24)),
+            "pending_valid_meta": bool(pending_meta & (1 << 25)),
+            "pending_crc_error_meta": bool(pending_meta & (1 << 26)),
+            "pending_length_error_meta": bool(pending_meta & (1 << 27)),
+            "pending_header_error_meta": bool(pending_meta & (1 << 28)),
+            "pending_len": pending_len_raw & 0xFFFF,
+            "response_valid_len": bool(pending_len_raw & (1 << 17)),
+            "packet_pending_len": bool(pending_len_raw & (1 << 18)),
+            "rx_fifo_level": self.read_reg(RX_FIFO_LEVEL_OFFSET) & 0x1FFF,
+            "rx_fifo_space": self.read_reg(RX_FIFO_SPACE_OFFSET) & 0x1FFF,
+            "rx_ack_commit_cnt": self.read_reg(RX_ACK_COMMIT_CNT_OFFSET),
+            "rx_nack_drop_cnt": busy_drop & 0xFFFF,
+            "rx_busy_hold_cnt": (busy_drop >> 16) & 0xFFFF,
+        }
+
+    def print_debug_snapshot(self, label, packet_idx=None):
+        snap = self.debug_snapshot()
+        status = snap["status"]
+        packet_text = "" if packet_idx is None else " packet={}".format(packet_idx)
+        print(
+            "RX_DEBUG {}{} STATUS=0x{:08X} pending={} pending_ok={} "
+            "resp_valid={} resp_ack={} resp_nack={} resp_busy={} no_space={} "
+            "PENDING_META=0x{:08X} pending_id={} response_code=0x{:02X} "
+            "pending_valid_meta={} hdr_err_meta={} len_err_meta={} crc_err_meta={} "
+            "PENDING_LEN=0x{:08X} pending_len={} packet_pending_len={} "
+            "response_valid_len={} fifo_level={} fifo_space={} "
+            "ack_commit_cnt={} nack_drop_cnt={} busy_hold_cnt={}".format(
+                label,
+                packet_text,
+                snap["status_raw"],
+                status["packet_pending"],
+                status["pending_ok"],
+                status["response_valid"],
+                status["response_ack"],
+                status["response_nack"],
+                status["response_busy"],
+                status["response_no_space"],
+                snap["pending_meta"],
+                snap["pending_packet_id"],
+                snap["response_code"],
+                snap["pending_valid_meta"],
+                snap["pending_header_error_meta"],
+                snap["pending_length_error_meta"],
+                snap["pending_crc_error_meta"],
+                snap["pending_len_raw"],
+                snap["pending_len"],
+                snap["packet_pending_len"],
+                snap["response_valid_len"],
+                snap["rx_fifo_level"],
+                snap["rx_fifo_space"],
+                snap["rx_ack_commit_cnt"],
+                snap["rx_nack_drop_cnt"],
+                snap["rx_busy_hold_cnt"],
+            )
+        )
+        return snap
+
     def print_status(self):
         status = self.decode_status()
         print(
@@ -283,6 +397,295 @@ class SpiLinkRxController:
         )
         return cnt
 
+    def run_720x8_receiver(
+        self,
+        rounds=720,
+        frames_per_round=8,
+        payload_len=90,
+        pattern_type=0x00,
+        start_timeout_s=120.0,
+        packet_timeout_s=1.0,
+        payload_timeout_s=1.0,
+        poll_interval_s=0.0,
+        deadline_ms=7.0,
+        clear=True,
+        progress_every=10,
+        verbose=False,
+        strict_per_packet_checks=False,
+        trace_timing=False,
+        trace_slow_ms=7.0,
+    ):
+        rounds = int(rounds)
+        frames_per_round = int(frames_per_round)
+        payload_len = int(payload_len)
+        total_packets = rounds * frames_per_round
+        deadline_s = float(deadline_ms) / 1000.0
+
+        if rounds <= 0:
+            raise ValueError("rounds must be positive")
+        if frames_per_round <= 0:
+            raise ValueError("frames_per_round must be positive")
+        if payload_len < 0 or payload_len > 0xFFFF:
+            raise ValueError("payload_len must fit in 16 bits")
+
+        if clear:
+            self.clear_stats()
+        self.enable_cpu_managed(pattern_type=pattern_type)
+
+        print(
+            "RX 720x8 CPU-managed: rounds={} frames_per_round={} "
+            "payload_len={} total_packets={} start_timeout_s={:.3f} "
+            "deadline_ms={:.3f} strict_per_packet_checks={}".format(
+                rounds,
+                frames_per_round,
+                payload_len,
+                total_packets,
+                float(start_timeout_s),
+                float(deadline_ms),
+                strict_per_packet_checks,
+            )
+        )
+
+        ack_commit_cnt = 0
+        nack_drop_cnt = 0
+        bad_pending_cnt = 0
+        payload_read_disabled = True
+        payload_bytes_read = 0
+        deadline_fail_rounds = 0
+        slow_rounds = 0
+        max_wait_pending_ms = 0.0
+        max_ack_commit_ms = 0.0
+        round_times_s = []
+        t_start = time.monotonic()
+
+        for round_idx in range(rounds):
+            t_round = None
+            t_trace_round = time.monotonic()
+            round_trace = [] if trace_timing else None
+            for frame_idx in range(frames_per_round):
+                packet_idx = round_idx * frames_per_round + frame_idx
+                t_packet_start = time.monotonic()
+                wait_timeout_s = (
+                    start_timeout_s if packet_idx == 0 else packet_timeout_s
+                )
+                t_op = time.monotonic()
+                raw_status = self.wait_packet_pending(
+                    timeout_s=wait_timeout_s,
+                    poll_interval_s=poll_interval_s,
+                )
+                wait_pending_ms = (time.monotonic() - t_op) * 1000.0
+                max_wait_pending_ms = max(max_wait_pending_ms, wait_pending_ms)
+                if t_round is None:
+                    t_round = time.monotonic()
+
+                status = self.decode_status(raw_status)
+                pending_len = None
+                pending_packet_id = None
+                pending_ok = status["pending_ok"]
+                ack_commit_ms = 0.0
+                debug_snapshot = False
+                final_raw_status = raw_status
+
+                if strict_per_packet_checks or verbose:
+                    counters_before = self.counters()
+                    pending_len = counters_before["pending_len"]
+                    pending_packet_id = counters_before["pending_meta"] & 0xFFFF
+                    pending_ok = pending_ok and pending_len == payload_len
+
+                if verbose:
+                    print(
+                        "round={} frame={} packet={} pending_id={} "
+                        "pending_len={} status={}".format(
+                            round_idx,
+                            frame_idx,
+                            packet_idx,
+                            pending_packet_id,
+                            pending_len,
+                            status,
+                        )
+                    )
+
+                if pending_ok:
+                    if packet_idx == 0:
+                        debug_snapshot = True
+                        t_op = time.monotonic()
+                        self.print_debug_snapshot("before_ack_commit", packet_idx)
+                        raw_response = self.ack_commit(
+                            timeout_s=packet_timeout_s,
+                            poll_interval_s=poll_interval_s,
+                        )
+                        response = self.decode_status(raw_response)
+                        self.print_debug_snapshot("after_ack_commit", packet_idx)
+                        ack_commit_ms = (time.monotonic() - t_op) * 1000.0
+                        final_raw_status = raw_response
+                        if not response["response_ack"]:
+                            raise RuntimeError(
+                                "ACK_COMMIT did not produce ACK for packet {}: status=0x{:08X}".format(
+                                    packet_idx, raw_response
+                                )
+                            )
+                    elif strict_per_packet_checks:
+                        t_op = time.monotonic()
+                        raw_response = self.ack_commit(
+                            timeout_s=packet_timeout_s,
+                            poll_interval_s=poll_interval_s,
+                        )
+                        response = self.decode_status(raw_response)
+                        ack_commit_ms = (time.monotonic() - t_op) * 1000.0
+                        final_raw_status = raw_response
+                        if not response["response_ack"]:
+                            raise RuntimeError(
+                                "ACK_COMMIT did not produce ACK for packet {}: status=0x{:08X}".format(
+                                    packet_idx, raw_response
+                                )
+                            )
+                    else:
+                        t_op = time.monotonic()
+                        self.ack_commit_fast()
+                        ack_commit_ms = (time.monotonic() - t_op) * 1000.0
+                    ack_commit_cnt += 1
+                else:
+                    bad_pending_cnt += 1
+                    nack_drop_cnt += 1
+                    if strict_per_packet_checks:
+                        self.nack_drop(
+                            timeout_s=packet_timeout_s,
+                            poll_interval_s=poll_interval_s,
+                        )
+                    else:
+                        self.nack_drop_fast()
+                max_ack_commit_ms = max(max_ack_commit_ms, ack_commit_ms)
+
+                if round_trace is not None:
+                    round_trace.append({
+                        "round_idx": round_idx,
+                        "frame_idx": frame_idx,
+                        "packet_idx": packet_idx,
+                        "wait_pending_ms": wait_pending_ms,
+                        "ack_commit_ms": ack_commit_ms,
+                        "packet_ms": (time.monotonic() - t_packet_start) * 1000.0,
+                        "pending_ok": pending_ok,
+                        "status_raw": final_raw_status,
+                        "debug_snapshot": debug_snapshot,
+                    })
+
+            elapsed_s = time.monotonic() - (t_round or time.monotonic())
+            round_times_s.append(elapsed_s)
+            if elapsed_s > deadline_s:
+                deadline_fail_rounds += 1
+            elapsed_ms = elapsed_s * 1000.0
+            trace_elapsed_ms = (time.monotonic() - t_trace_round) * 1000.0
+            if trace_elapsed_ms > float(trace_slow_ms):
+                slow_rounds += 1
+
+            if trace_timing:
+                round_wait_ms = sum(item["wait_pending_ms"] for item in round_trace)
+                round_ack_ms = sum(item["ack_commit_ms"] for item in round_trace)
+                print(
+                    "RX timing round={} round_ms={:.3f} trace_round_ms={:.3f} "
+                    "wait_pending_ms={:.3f} ack_commit_ms={:.3f} "
+                    "pending_ok_count={}/{}".format(
+                        round_idx,
+                        elapsed_ms,
+                        trace_elapsed_ms,
+                        round_wait_ms,
+                        round_ack_ms,
+                        sum(1 for item in round_trace if item["pending_ok"]),
+                        len(round_trace),
+                    )
+                )
+                if trace_elapsed_ms > float(trace_slow_ms):
+                    for item in round_trace:
+                        print(
+                            "RX timing detail round={round_idx} frame={frame_idx} "
+                            "packet={packet_idx} wait_pending_ms={wait_pending_ms:.3f} "
+                            "ack_commit_ms={ack_commit_ms:.3f} packet_ms={packet_ms:.3f} "
+                            "pending_ok={pending_ok} debug_snapshot={debug_snapshot} "
+                            "status_raw=0x{status_raw:08X}".format(**item)
+                        )
+
+            if progress_every and (
+                ((round_idx + 1) % int(progress_every) == 0) or
+                (round_idx + 1 == rounds)
+            ):
+                print(
+                    "RX progress round={}/{} last_round_ms={:.3f} "
+                    "deadline_fail_rounds={} payload_read_disabled={}".format(
+                        round_idx + 1,
+                        rounds,
+                        elapsed_s * 1000.0,
+                        deadline_fail_rounds,
+                        payload_read_disabled,
+                    )
+                )
+
+        counters = self.print_counters()
+        total_elapsed_s = time.monotonic() - t_start
+        max_round_s = max(round_times_s) if round_times_s else 0.0
+        avg_round_s = sum(round_times_s) / float(len(round_times_s) or 1)
+        summary = {
+            "rounds": rounds,
+            "frames_per_round": frames_per_round,
+            "packet_num": total_packets,
+            "payload_len": payload_len,
+            "deadline_ms": float(deadline_ms),
+            "deadline_fail_rounds": deadline_fail_rounds,
+            "max_round_ms": max_round_s * 1000.0,
+            "avg_round_ms": avg_round_s * 1000.0,
+            "elapsed_s": total_elapsed_s,
+            "ack_commit_cnt": ack_commit_cnt,
+            "nack_drop_cnt": nack_drop_cnt,
+            "bad_pending_cnt": bad_pending_cnt,
+            "payload_read_disabled": payload_read_disabled,
+            "payload_bytes_read": payload_bytes_read,
+            "strict_per_packet_checks": strict_per_packet_checks,
+            "max_wait_pending_ms": max_wait_pending_ms,
+            "max_ack_commit_ms": max_ack_commit_ms,
+            "slow_rounds": slow_rounds,
+        }
+        final_pass = (
+            ack_commit_cnt == total_packets and
+            bad_pending_cnt == 0 and
+            deadline_fail_rounds == 0 and
+            payload_read_disabled and
+            counters["rx_ack_commit_cnt"] == total_packets and
+            counters["rx_nack_drop_cnt"] == 0 and
+            counters["crc_error_cnt"] == 0 and
+            counters["header_error_cnt"] == 0
+        )
+        summary["final_pass"] = final_pass
+        print(
+            "RX 720x8 summary: packets={} rounds={} deadline_fail_rounds={} "
+            "max_round_ms={:.3f} avg_round_ms={:.3f} elapsed_s={:.6f} "
+            "ack_commit_cnt={} nack_drop_cnt={} bad_pending_cnt={} "
+            "payload_read_disabled={} payload_bytes_read={} crc_err={} header_err={} "
+            "hw_ack_commit_cnt={} hw_nack_drop_cnt={} strict_per_packet_checks={} "
+            "max_wait_pending_ms={:.3f} max_ack_commit_ms={:.3f} slow_rounds={} "
+            "final_pass={}".format(
+                total_packets,
+                rounds,
+                deadline_fail_rounds,
+                summary["max_round_ms"],
+                summary["avg_round_ms"],
+                total_elapsed_s,
+                ack_commit_cnt,
+                nack_drop_cnt,
+                bad_pending_cnt,
+                payload_read_disabled,
+                payload_bytes_read,
+                counters["crc_error_cnt"],
+                counters["header_error_cnt"],
+                counters["rx_ack_commit_cnt"],
+                counters["rx_nack_drop_cnt"],
+                strict_per_packet_checks,
+                max_wait_pending_ms,
+                max_ack_commit_ms,
+                slow_rounds,
+                final_pass,
+            )
+        )
+        return self.decode_status(), counters, summary
+
 
 def load_controller(
     bitfile="spi_link_rx_pynq.bit",
@@ -301,7 +704,60 @@ def load_controller(
 
 
 if __name__ == "__main__":
-    ctrl = load_controller()
-    ctrl.enable_cpu_managed()
-    ctrl.print_status()
-    ctrl.print_counters()
+    parser = argparse.ArgumentParser(description="PYNQ SPI link RX control")
+    parser.add_argument("--bitfile", default="spi_link_rx_pynq.bit")
+    parser.add_argument("--ip-name", default=None)
+    parser.add_argument("--base-addr", type=_parse_int, default=None)
+    parser.add_argument("--addr-range", type=_parse_int, default=0x10000)
+    parser.add_argument("--no-download", action="store_true")
+    parser.add_argument("--run-720x8", action="store_true")
+    parser.add_argument("--rounds", type=int, default=720)
+    parser.add_argument("--frames-per-round", type=int, default=8)
+    parser.add_argument("--payload-len", type=int, default=90)
+    parser.add_argument("--pattern-type", type=_parse_int, default=0x00)
+    parser.add_argument("--start-timeout-s", type=float, default=120.0)
+    parser.add_argument("--packet-timeout-s", type=float, default=1.0)
+    parser.add_argument("--payload-timeout-s", type=float, default=1.0)
+    parser.add_argument("--poll-interval-s", type=float, default=0.0)
+    parser.add_argument("--deadline-ms", type=float, default=7.0)
+    parser.add_argument("--progress-every", type=int, default=10)
+    parser.add_argument("--trace-timing", action="store_true")
+    parser.add_argument("--trace-slow-ms", type=float, default=7.0)
+    parser.add_argument(
+        "--strict-per-packet-checks",
+        action="store_true",
+        help="Restore the slower per-frame counters/readback validation path.",
+    )
+    parser.add_argument("--verbose", action="store_true")
+    args = parser.parse_args()
+
+    ctrl = load_controller(
+        bitfile=args.bitfile,
+        ip_name=args.ip_name,
+        base_addr=args.base_addr,
+        addr_range=args.addr_range,
+        download=not args.no_download,
+    )
+    if args.run_720x8:
+        _, _, summary = ctrl.run_720x8_receiver(
+            rounds=args.rounds,
+            frames_per_round=args.frames_per_round,
+            payload_len=args.payload_len,
+            pattern_type=args.pattern_type,
+            start_timeout_s=args.start_timeout_s,
+            packet_timeout_s=args.packet_timeout_s,
+            payload_timeout_s=args.payload_timeout_s,
+            poll_interval_s=args.poll_interval_s,
+            deadline_ms=args.deadline_ms,
+            progress_every=args.progress_every,
+            verbose=args.verbose,
+            strict_per_packet_checks=args.strict_per_packet_checks,
+            trace_timing=args.trace_timing,
+            trace_slow_ms=args.trace_slow_ms,
+        )
+        if not summary["final_pass"]:
+            sys.exit(1)
+    else:
+        ctrl.enable_cpu_managed()
+        ctrl.print_status()
+        ctrl.print_counters()

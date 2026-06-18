@@ -1,30 +1,61 @@
 source [file join [file dirname [file normalize [info script]]] common.tcl]
-set ltx_file $rx_ltx_file
-set out_file [file join $capture_dir rx_ila_cs_capture.csv]
+
+set trigger_position 4096
+if {[info exists ::env(ILA_TRIGGER_POSITION)]} {
+    set trigger_position $::env(ILA_TRIGGER_POSITION)
+}
+
+set out_base [file join $capture_dir rx_ila_cs_capture]
+if {[info exists ::env(RX_ILA_OUT_BASENAME)]} {
+    set out_base [file join $capture_dir $::env(RX_ILA_OUT_BASENAME)]
+}
+set out_csv "${out_base}.csv"
+set out_ila "${out_base}.ila"
+
+puts "== RX ILA CS arm configuration =="
+puts "rx_ltx_file=$rx_ltx_file"
+puts "capture_dir=$capture_dir"
+puts "trigger_position=$trigger_position"
+puts "out_csv=$out_csv"
+puts "out_ila=$out_ila"
 
 puts "== open/connect =="
-open_hw_manager
-connect_hw_server
-open_hw_target [lindex [get_hw_targets] 0]
-set dev [lindex [get_hw_devices xc7z020*] 0]
-current_hw_device $dev
-set_property PROBES.FILE $ltx_file $dev
+set dev [open_first_xc7z020_device]
+
+if {[info exists ::env(RX_ILA_PROGRAM)] && $::env(RX_ILA_PROGRAM)} {
+    puts "programming RX device before arming"
+    puts "rx_bit_file=$rx_bit_file"
+    set_property PROGRAM.FILE $rx_bit_file $dev
+    set_property PROBES.FILE $rx_ltx_file $dev
+    program_hw_devices $dev
+}
+
+set_property PROBES.FILE $rx_ltx_file $dev
 refresh_hw_device $dev
 
-set ila [lindex [get_hw_ilas] 0]
+set ila [first_hw_ila *]
 puts "ila=$ila"
 
-set cs_probe [get_hw_probes spi_cs_n_IBUF -of_objects $ila]
-puts "trigger probe=$cs_probe"
-set_property TRIGGER_COMPARE_VALUE eq1'b0 $cs_probe
+puts "available probes:"
+foreach probe [lsort [get_hw_probes -quiet -of_objects $ila]] {
+    puts "  $probe"
+}
 
-puts "== run ILA: trigger on spi_cs_n low =="
+set cs_probe [first_probe $ila [list *spi_cs_n* *spi_cs_n_IBUF* probe0]]
+puts "trigger_probe=$cs_probe"
+puts "trigger_value=eq1'b0"
+set_property TRIGGER_COMPARE_VALUE eq1'b0 $cs_probe
+catch {set_property CONTROL.TRIGGER_POSITION $trigger_position $ila}
+
+puts "== run RX ILA: trigger on spi_cs_n low =="
 run_hw_ila $ila
-puts "ILA armed. Start TX now if not already running."
+puts "RX ILA armed. Start the PYNQ TX/RX test now."
 wait_on_hw_ila $ila
-puts "ILA triggered/done."
+puts "RX ILA triggered/done."
 
 set data [upload_hw_ila_data $ila]
-write_hw_ila_data -csv_file -force $out_file $data
-puts "capture_csv=$out_file"
+write_hw_ila_data -force $out_ila $data
+write_hw_ila_data -csv_file -force $out_csv $data
+puts "capture_ila=$out_ila"
+puts "capture_csv=$out_csv"
 puts "== done =="

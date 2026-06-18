@@ -53,11 +53,27 @@ log shows
 TNS 0.000, WHS 0.056 ns. The generated `fpga_rx_board_top.bit` had md5
 `a3625d9ab541072c3616b2aa92cab3c7`.
 
+PC-B RX PYNQ overlay implementation on 2026-06-16 generated bit/HWH artifacts
+after the missing BD/IP instantiation was added, but routed timing did not
+close at 100 MHz. The analysis points to the CPU-managed candidate buffer and
+committed RX FIFO being inferred as large FF/LUT register arrays; WNS was
+`-0.616 ns` with routing-dominated paths into `rx_fifo_data_q`. See
+`docs/analysis/rx_timing_violation_analysis.md`.
+
 ## Open Questions
 
-- None recorded.
+- Refactor `candidate_mem_q`, `rx_fifo_data_q`, and `rx_fifo_last_q` into
+  BRAM/FIFO-style structures before rebuilding the RX PYNQ overlay for lab use.
 
 ## Modification Log
+
+### 2026-06-16
+
+- Synced PC-B RX PYNQ overlay scripts/artifacts back to WSL. No RX RTL source
+  changed during the sync.
+- Recorded the current RX PYNQ timing failure: the deep CPU-managed FIFO and
+  staging memories need structural RTL work, likely `xpm_fifo_sync` or an
+  explicit BRAM-backed circular FIFO with `{last, data}` packing.
 
 ### 2026-05-31
 

@@ -26,8 +26,19 @@ add_files -fileset constrs_1 -norecurse \
 import_files -norecurse [file join $repo_root vivado/ip/vio_0/vio_0.xci]
 import_files -norecurse [file join $repo_root vivado/ip/ila_0/ila_0.xci]
 
+set ips [get_ips -quiet]
+if {[llength $ips] != 0} {
+    foreach ip $ips {
+        if {[catch {upgrade_ip $ip} upgrade_result]} {
+            puts "INFO: IP $ip does not need upgrade or cannot be upgraded: $upgrade_result"
+        } else {
+            puts "INFO: Upgraded IP $ip"
+        }
+    }
+}
+
 set_property top fpga_rx_board_top [current_fileset]
 update_compile_order -fileset sources_1
-generate_target all [get_ips]
+generate_target all [get_ips -quiet]
 
 puts "INFO: RX project created at $project_dir"
