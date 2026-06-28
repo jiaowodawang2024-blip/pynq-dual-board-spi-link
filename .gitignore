@@ -6,6 +6,7 @@ __pycache__/
 # Simulation
 build/sim/
 simv
+simv_*
 *.vvp
 *.vcd
 *.fst
@@ -14,6 +15,9 @@ simv
 ucli.key
 csrc/
 simv.daidir/
+tmp*.f
+synopsys_sim.setup
+verdiLog/
 
 # Vivado
 build/vivado/

@@ -3,7 +3,7 @@
 ## Current Intent
 
 PYNQ/AXI-Lite wrapper for the two-FPGA SPI link TX demo. It lets the Zynq PS
-control `spi_link_tx_top` registers from Python MMIO instead of VIO.
+control TX core registers from Python MMIO instead of VIO.
 
 ## Interface
 
@@ -27,11 +27,22 @@ prints `PASS`; board VIO wrappers are excluded from pure Icarus builds because
 2026-05-31: Recompiled after fixing AXI-Lite read latency for the synchronous
 core register bus.
 
+2026-06-24: Wrapper compile passed after switching the instantiated TX core to
+`spi_link_tx_fifo_auto_top`. The focused FIFO-only simulation
+`sim/run_tx_fifo_auto_sim.sh` also passed.
+
 ## Open Questions
 
 - None recorded.
 
 ## Modification Log
+
+### 2026-06-24
+
+- Switched the implemented PYNQ TX hierarchy from `spi_link_tx_top` to
+  `spi_link_tx_fifo_auto_top` for the FIFO-only timing experiment.
+- The legacy TX core remains in the source tree for reference and regression,
+  but is no longer instantiated by this wrapper.
 
 ### 2026-06-14
 

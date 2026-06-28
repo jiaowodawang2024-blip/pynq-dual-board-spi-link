@@ -53,6 +53,7 @@ module rx_packet_parser #(
     reg [15:0] payload_len_q;
     reg [7:0]  pattern_type_q;
     reg [15:0] payload_index_q;
+    reg [15:0] payload_remaining_q;
     reg [15:0] payload_index_out_q;
     reg [7:0]  payload_data_q;
     reg        payload_valid_q;
@@ -65,7 +66,7 @@ module rx_packet_parser #(
     wire payload_last_w;
 
     assign cs_start_w      = cs_active && !cs_active_q;
-    assign payload_last_w  = (payload_index_q == (payload_len_q - 16'h0001));
+    assign payload_last_w  = (payload_remaining_q == 16'h0001);
     assign packet_start    = packet_start_q;
     assign payload_start   = payload_start_q;
     assign packet_done     = packet_done_q;
@@ -95,6 +96,7 @@ module rx_packet_parser #(
             payload_len_q     <= 16'h0000;
             pattern_type_q    <= 8'h00;
             payload_index_q   <= 16'h0000;
+            payload_remaining_q <= 16'h0000;
             payload_index_out_q <= 16'h0000;
             payload_data_q    <= 8'h00;
             payload_valid_q   <= 1'b0;
@@ -117,6 +119,7 @@ module rx_packet_parser #(
                 header_error_q  <= 1'b0;
                 length_error_q  <= 1'b0;
                 payload_index_q <= 16'h0000;
+                payload_remaining_q <= 16'h0000;
                 payload_index_out_q <= 16'h0000;
             end
 
@@ -172,6 +175,7 @@ module rx_packet_parser #(
                         if (payload_len_q == 16'h0000) begin
                             state_q <= ST_CRC_H;
                         end else begin
+                            payload_remaining_q <= payload_len_q;
                             state_q <= ST_PAYLOAD;
                         end
                     end
@@ -185,6 +189,7 @@ module rx_packet_parser #(
                             state_q <= ST_CRC_H;
                         end else begin
                             payload_index_q <= payload_index_q + 16'h0001;
+                            payload_remaining_q <= payload_remaining_q - 16'h0001;
                         end
                     end
                     ST_CRC_H: begin

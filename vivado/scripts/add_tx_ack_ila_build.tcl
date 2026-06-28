@@ -212,6 +212,7 @@ set_property verilog_define {TX_ACK_ILA} [current_fileset]
 read_verilog [list \
     "${rtl_dir}/crc16_ccitt.v" \
     "${rtl_dir}/simple_reg_if.v" \
+    "${rtl_dir}/spi_link_tx_fifo_auto_top.v" \
     "${rtl_dir}/spi_link_tx_top.v" \
     "${rtl_dir}/spi_master_phy.v" \
     "${rtl_dir}/tx_packet_builder.v" \

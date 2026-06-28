@@ -77,7 +77,7 @@ DEFAULT_IP_CANDIDATES = (
     "pynq_spi_link_tx_top",
 )
 
-CORE_CLK_HZ = 100_000_000
+CORE_CLK_HZ = 200_000_000
 DEFAULT_SPI_CLOCK_DIV = 1
 
 

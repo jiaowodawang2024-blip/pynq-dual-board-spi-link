@@ -45,7 +45,7 @@ RX returns one of:
 | `0x00` | CTRL | bit0 legacy start, bit1 clear statistics, bit2 software reset, bit3 build packet, bit4 send once, bit5 accept packet, bit6 retry packet, bit7 drop packet, bit8 poll response |
 | `0x04` | CFG0 | payload length |
 | `0x08` | CFG1 | packet count |
-| `0x0C` | CFG2 | pattern, bit8 legacy retry enable, bit9 CPU-managed enable, bits15:12 maximum retry |
+| `0x0C` | CFG2 | pattern, bit8 legacy retry enable, bit9 CPU-managed enable, bit10 FIFO-only timing variant marker on TX readback, bits15:12 maximum retry |
 | `0x10` | SPI_CFG | SPI half-period divider |
 | `0x14` | TIMEOUT_CFG | ACK/poll timeout |
 | `0x18` | STATUS | bit0 busy, bit1 done, bit2 error, bit3 waiting/polling response, bit4 packet ready, bit5 packet sent, bit6 result ready, bit7 ACK, bit8 NACK, bit9 timeout, bit10 BUSY response, bit11 invalid response, bit12 build busy, bit13 send busy, bit14 poll busy, bit15 CPU-managed |

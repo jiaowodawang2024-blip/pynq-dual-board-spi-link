@@ -1,13 +1,9 @@
 //------------------------------------------------------------------------------
-// Vivado synthesis stub for the TX ACK ILA.
-//
-// The module-reference OOC run uses this declaration to preserve the ILA
-// instance as a black box. The top-level project resolves it with ila_tx_ack.xci.
+// Empty synthesis stub for builds that intentionally omit the TX ACK ILA.
 //------------------------------------------------------------------------------
 
 `timescale 1ns/1ps
 
-(* black_box = "true", syn_black_box = "true" *)
 module ila_tx_ack (
     input         clk,
     input  [0:0]  probe0,

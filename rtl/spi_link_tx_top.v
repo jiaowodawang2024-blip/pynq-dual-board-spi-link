@@ -7,7 +7,9 @@
 
 `timescale 1ns/1ps
 
-module spi_link_tx_top (
+module spi_link_tx_top #(
+    parameter [15:0] FIXED_SPI_CLOCK_DIV = 16'd1
+) (
     input             clk,
     input             rst_n,
     input             reg_wr_en,
@@ -190,11 +192,7 @@ module spi_link_tx_top (
     assign cpu_poll_response_byte_w = (state_q == ST_CPU_POLL) &&
                                       (poll_tx_idx_q == 2'd2) &&
                                       (ack_gap_cnt_q >= CPU_POLL_TURNAROUND_CYCLES);
-    assign phy_clock_div_w = (cfg_cpu_managed_enable_w &&
-                              (state_q == ST_CPU_POLL) &&
-                              (poll_tx_idx_q == 2'd2) &&
-                              (active_spi_clock_div_q < CPU_POLL_RESPONSE_MIN_DIV)) ?
-                             CPU_POLL_RESPONSE_MIN_DIV : active_spi_clock_div_q;
+    assign phy_clock_div_w = FIXED_SPI_CLOCK_DIV;
     assign cpu_poll_data_w = (poll_tx_idx_q == 2'd0) ? POLL_MAGIC :
                              (poll_tx_idx_q == 2'd1) ? POLL_CMD : POLL_DUMMY;
     assign cpu_send_data_w = (cpu_send_phase_q == 3'd0) ?
@@ -282,7 +280,10 @@ module spi_link_tx_top (
     assign final_fail_event_w = (state_q == ST_RESULT) && (last_nack_q || last_timeout_q) &&
                                 (!active_retry_enable_q || (retry_count_q >= active_max_retry_q));
 
-    simple_reg_if #(.IS_TX(1)) u_reg_if (
+    simple_reg_if #(
+        .IS_TX(1),
+        .FIXED_SPI_CLOCK_DIV(FIXED_SPI_CLOCK_DIV)
+    ) u_reg_if (
         .clk(clk), .rst_n(rst_n),
         .reg_wr_en(reg_wr_en), .reg_wr_addr(reg_wr_addr), .reg_wr_data(reg_wr_data),
         .reg_rd_en(reg_rd_en), .reg_rd_addr(reg_rd_addr), .reg_rd_data(reg_rd_data),
@@ -336,11 +337,13 @@ module spi_link_tx_top (
         .crc_out(cpu_crc_next_w)
     );
 
-    spi_master_phy u_master_phy (
+    spi_master_phy #(
+        .SPI_CLOCK_DIV(FIXED_SPI_CLOCK_DIV)
+    ) u_master_phy (
         .clk(clk), .rst_n(rst_core_n_w), .tx_valid(phy_tx_valid_w), .tx_ready(phy_tx_ready_w),
         .tx_data(phy_tx_data_w), .tx_last(phy_tx_last_w), .tx_done(), .rx_valid(phy_rx_valid_w),
         .rx_data(phy_rx_data_w), .rx_sample_valid(phy_rx_sample_valid_w),
-        .rx_sample_bit(phy_rx_sample_bit_w), .clock_div(phy_clock_div_w),
+        .rx_sample_bit(phy_rx_sample_bit_w), .clock_div(16'h0000),
         .cs_n(spi_cs_n), .sclk(spi_sclk), .mosi(spi_mosi), .miso(spi_miso)
     );
 

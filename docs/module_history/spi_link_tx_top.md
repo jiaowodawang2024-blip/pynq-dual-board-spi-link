@@ -16,7 +16,8 @@ Outputs: register read data plus SPI master pins `spi_cs_n`, `spi_sclk`,
 
 All control logic is synchronous to `clk`. `sw_reset` resets TX core state while
 keeping the register block alive. SPI is mode 0 with CS held low for a complete
-packet plus ACK phase.
+packet plus ACK phase. `FIXED_SPI_CLOCK_DIV` fixes the SPI master divider at
+synthesis time; software register writes no longer change SCLK frequency.
 
 ## Verification Status
 
@@ -84,7 +85,9 @@ Fujitsu/VCS `+STRESS_TX_ONLY_RESET` passes 720 TX-only-reset runs with
 
 ## Open Questions
 
-- None recorded.
+- The legacy two-FPGA functional testbench still assumes runtime
+  `spi_clock_div=200` in several ACK timing checks and needs to be retuned for
+  fixed-divider operation before it can be used as a pass/fail regression.
 
 ## Modification Log
 
@@ -108,6 +111,27 @@ Fujitsu/VCS `+STRESS_TX_ONLY_RESET` passes 720 TX-only-reset runs with
 - Synced to Fujitsu and ran the focused VCS regression with
   `SIM_ARGS="+CORE_100M +RX_PHASE_PS=0 +SPI_DIV=1" DMP_WAV=off`; VCS printed
   `PASS` and results were pulled back.
+
+### 2026-06-23
+
+- Added the `FIXED_SPI_CLOCK_DIV` parameter and connected it directly to the
+  SPI master PHY. The CPU poll response byte no longer applies a separate
+  runtime minimum divider, removing the timing-critical dynamic divider mux
+  from the TX SPI path.
+- Wired `simple_reg_if` with the same fixed divider so TX software readback
+  reports the synthesized value while runtime writes to the divider register
+  are ignored.
+- Synced the current TX RTL into the local dual RX DMA and two-FPGA simulation
+  source snapshots. Local Icarus compile of the root and dual RX DMA simulation
+  RTL passed. The legacy root functional run still fails ACK expectations
+  because the testbench continues to model the old runtime slow divider
+  settings.
+- Ran a fresh local Windows Vivado 2020.1 TX PYNQ implementation at FCLK0
+  200 MHz with the BD pin ILA removed and the optional ACK ILA resolved by the
+  empty stub. The build reached routed bitgen, but timing failed
+  (`WNS=-0.538 ns`, `TNS=-24.610 ns`, 163 setup failing endpoints), so the
+  generated bitstream was not copied to `E:/Xilinx/pynq` or repository
+  artifacts.
 
 ### 2026-06-11
 

@@ -2,7 +2,7 @@
 // tb_spi_link_two_fpga.v
 //
 // Two-FPGA SPI link testbench. Instantiates TX master and RX slave tops,
-// connects SPI pins, injects link faults, checks counters, and dumps VCD.
+// connects SPI pins, injects link faults, and checks counters.
 //------------------------------------------------------------------------------
 
 `timescale 1ns/1ps
@@ -899,8 +899,17 @@ module tb_spi_link_two_fpga;
     endtask
 
     initial begin
-        $dumpfile("tb_spi_link_two_fpga.vcd");
-        $dumpvars(0, tb_spi_link_two_fpga);
+`ifdef FSDB_KNOB
+        if ("on" == `FSDB_KNOB) begin
+            $fsdbDumpfile("simul_data/wave_form.fsdb");
+            $fsdbDumpvars(0, tb_spi_link_two_fpga);
+        end
+`else
+        if ($test$plusargs("DUMP_VCD")) begin
+            $dumpfile("tb_spi_link_two_fpga.vcd");
+            $dumpvars(0, tb_spi_link_two_fpga);
+        end
+`endif
         dump_all = $test$plusargs("DUMP_ALL");
         if (!dump_all) begin
             $dumpoff;

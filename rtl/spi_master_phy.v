@@ -7,7 +7,9 @@
 
 `timescale 1ns/1ps
 
-module spi_master_phy (
+module spi_master_phy #(
+    parameter [15:0] SPI_CLOCK_DIV = 16'd1
+) (
     input            clk,
     input            rst_n,
     input            tx_valid,
@@ -29,8 +31,22 @@ module spi_master_phy (
     localparam ST_XFER = 2'd1;
     localparam ST_GAP  = 2'd2;
 
+    function integer clog2;
+        input integer value;
+        integer tmp;
+        begin
+            tmp = value - 1;
+            for (clog2 = 0; tmp > 0; clog2 = clog2 + 1) begin
+                tmp = tmp >> 1;
+            end
+        end
+    endfunction
+
+    localparam [15:0] FIXED_DIV = (SPI_CLOCK_DIV == 16'd0) ? 16'd1 : SPI_CLOCK_DIV;
+    localparam DIV_CNT_W = (FIXED_DIV <= 16'd1) ? 1 : clog2(FIXED_DIV + 16'd1);
+
     reg [1:0]  state_q, state_d;
-    reg [15:0] div_cnt_q, div_cnt_d;
+    reg [DIV_CNT_W-1:0] div_cnt_q, div_cnt_d;
     reg [7:0]  tx_shift_q, tx_shift_d;
     reg [7:0]  rx_shift_q, rx_shift_d;
     reg [2:0]  bit_cnt_q, bit_cnt_d;
@@ -44,11 +60,9 @@ module spi_master_phy (
     reg        rx_sample_valid_q, rx_sample_valid_d;
     reg        rx_sample_bit_q, rx_sample_bit_d;
 
-    wire [15:0] div_limit_w;
     wire        div_tick_w;
 
-    assign div_limit_w = (clock_div == 16'h0000) ? 16'h0001 : clock_div;
-    assign div_tick_w  = (div_cnt_q >= div_limit_w);
+    assign div_tick_w  = (div_cnt_q >= FIXED_DIV[DIV_CNT_W-1:0]);
     assign tx_ready    = (state_q == ST_IDLE) || (state_q == ST_GAP);
     assign tx_done     = tx_done_q;
     assign rx_valid    = rx_valid_q;
@@ -77,7 +91,7 @@ module spi_master_phy (
 
         case (state_q)
             ST_IDLE: begin
-                div_cnt_d = 16'h0000;
+                div_cnt_d = {DIV_CNT_W{1'b0}};
                 cs_n_d    = 1'b1;
                 sclk_d    = 1'b0;
                 mosi_d    = 1'b0;
@@ -93,7 +107,7 @@ module spi_master_phy (
             end
 
             ST_GAP: begin
-                div_cnt_d = 16'h0000;
+                div_cnt_d = {DIV_CNT_W{1'b0}};
                 sclk_d    = 1'b0;
                 if (tx_valid) begin
                     state_d    = ST_XFER;
@@ -107,7 +121,7 @@ module spi_master_phy (
 
             ST_XFER: begin
                 if (div_tick_w) begin
-                    div_cnt_d = 16'h0000;
+                    div_cnt_d = {DIV_CNT_W{1'b0}};
                     if (!sclk_q) begin
                         sclk_d = 1'b1;
                         rx_shift_d[bit_cnt_q] = miso;
@@ -143,7 +157,7 @@ module spi_master_phy (
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             state_q    <= ST_IDLE;
-            div_cnt_q  <= 16'h0000;
+            div_cnt_q  <= {DIV_CNT_W{1'b0}};
             tx_shift_q <= 8'h00;
             rx_shift_q <= 8'h00;
             bit_cnt_q  <= 3'd0;

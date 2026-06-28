@@ -10,8 +10,9 @@ and multi-byte frames using `tx_last`.
 Byte interface: `tx_valid`, `tx_ready`, `tx_data[7:0]`, `tx_last`, `tx_done`,
 `rx_valid`, `rx_data[7:0]`. `rx_sample_valid`/`rx_sample_bit` expose each MISO
 bit sampled on SCLK rising edges for ACK/NACK sequence detection. SPI pins:
-`cs_n`, `sclk`, `mosi`, `miso`. `clock_div[15:0]` controls SCLK half-period in
-core clocks.
+`cs_n`, `sclk`, `mosi`, `miso`. `SPI_CLOCK_DIV` is a synthesis parameter that
+sets the SCLK half-period in core clocks. The legacy `clock_div[15:0]` input is
+kept on the port list for wrapper compatibility but is no longer used.
 
 ## Timing and Reset
 
@@ -62,3 +63,13 @@ retry timing case using `spi_clock_div=200`. The TX top now waits for
 - Verified the master ready indication is the correct boundary for starting the
   TX top's ACK turnaround gap under slow SPI clock division. No PHY RTL
   behavior changed.
+
+### 2026-06-23
+
+- Changed SCLK division from the runtime `clock_div` input to the
+  `SPI_CLOCK_DIV` module parameter so the TX path can synthesize a fixed
+  divider for the 200 MHz core / 50 MHz SPI timing experiment.
+- Kept the `clock_div` port for existing instantiations, but it is intentionally
+  ignored.
+- Local Icarus compile of the root and dual RX DMA simulation RTL passed after
+  the change.

@@ -25,6 +25,15 @@ Covered by `tb/tb_spi_link_two_fpga.v`; Icarus simulation PASS on 2026-05-31.
 
 ## Modification Log
 
+### 2026-06-24
+
+- Replaced `payload_index == payload_len - 1` with a payload-remaining
+  counter. The externally visible payload index remains unchanged for the
+  pattern checker, while the payload-end state transition no longer depends on
+  a 16-bit subtract-and-compare chain.
+- Covered by the dual RX mixed-clock Icarus default, backpressure, busy-stress,
+  and phase-offset regressions.
+
 ### 2026-05-31
 
 - Added fixed packet-format parser with payload index alignment for checker

@@ -1,8 +1,9 @@
 set script_dir [file dirname [file normalize [info script]]]
 set repo_root [file normalize [file join $script_dir ../..]]
 set project_dir [file normalize [file join $repo_root build/vivado/tx]]
-set core_clk_mhz 100.0
-set core_clk_hz 100000000
+set core_clk_mhz 200.0
+set core_clk_hz 200000000
+set old_bd_ila "ila_tx_pins"
 
 proc set_freq_hz_if_present {objects hz} {
     foreach obj $objects {
@@ -46,7 +47,6 @@ proc force_tx_bd_core_clock {module_cell core_clk_mhz core_clk_hz} {
         ps7_0_axi_periph/M00_ACLK \
         rst_ps7_0_50M/slowest_sync_clk \
         ${module_cell}/S_AXI_ACLK \
-        ila_tx_pins/clk \
     ] {
         foreach pin [get_bd_pins -quiet $pin_name] {
             lappend clock_objects $pin
@@ -65,6 +65,20 @@ proc force_tx_bd_core_clock {module_cell core_clk_mhz core_clk_hz} {
     set_freq_hz_if_present $clock_objects $core_clk_hz
 }
 
+proc remove_tx_bd_debug_ila {old_bd_ila} {
+    set old_ila_cell [get_bd_cells -quiet $old_bd_ila]
+    if {[llength $old_ila_cell] != 0} {
+        puts "INFO: Removing timing-risk BD ILA $old_bd_ila"
+        delete_bd_objs $old_ila_cell
+    }
+}
+
+proc clear_debug_verilog_defines {} {
+    foreach fs [get_filesets] {
+        catch {set_property verilog_define {} $fs}
+    }
+}
+
 proc assert_tx_bd_core_clock {module_cell core_clk_mhz core_clk_hz} {
     set ps [get_bd_cells -quiet processing_system7_0]
     set ps_freq [get_property CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ $ps]
@@ -81,7 +95,9 @@ create_project -force spi_link_tx_top $project_dir -part xc7z020clg400-1
 
 set rtl_files [list \
     crc16_ccitt.v \
+    sync_sdp_byte_ram.v \
     simple_reg_if.v \
+    spi_link_tx_fifo_auto_top.v \
     spi_link_tx_top.v \
     spi_master_phy.v \
     tx_packet_builder.v \
@@ -96,12 +112,6 @@ foreach rtl_file $rtl_files {
 
 add_files -fileset constrs_1 -norecurse \
     [file join $repo_root vivado/constraints/tx_pynq_z2.xdc]
-import_files -norecurse [file join $repo_root vivado/ip/ila_0/ila_0.xci]
-set ila_xci [get_files -quiet */ila_0.xci]
-if {[llength $ila_xci] != 0} {
-    catch {set_property generate_synth_checkpoint false $ila_xci}
-}
-generate_target all [get_ips -quiet ila_0]
 import_files -norecurse [file join $repo_root vivado/bd/tx_pynq_bd.bd]
 
 set bd_file [get_files -quiet "*/tx_pynq_bd.bd"]
@@ -110,6 +120,8 @@ set module_cell [get_bd_cells -quiet pynq_spi_link_tx_top_0]
 if {[llength $module_cell] == 0} {
     error "Cannot find pynq_spi_link_tx_top_0 in tx_pynq_bd"
 }
+remove_tx_bd_debug_ila $old_bd_ila
+clear_debug_verilog_defines
 force_tx_bd_core_clock $module_cell $core_clk_mhz $core_clk_hz
 if {[catch {update_module_reference $module_cell} update_result]} {
     puts "INFO: Module reference already matches repository RTL: $update_result"

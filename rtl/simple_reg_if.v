@@ -8,7 +8,8 @@
 `timescale 1ns/1ps
 
 module simple_reg_if #(
-    parameter IS_TX = 1
+    parameter IS_TX = 1,
+    parameter [15:0] FIXED_SPI_CLOCK_DIV = 16'd1
 ) (
     input             clk,
     input             rst_n,
@@ -115,7 +116,7 @@ module simple_reg_if #(
     assign cfg_retry_enable  = cfg_retry_enable_q;
     assign cfg_cpu_managed_enable = cfg_cpu_managed_enable_q;
     assign cfg_max_retry     = cfg_max_retry_q;
-    assign cfg_spi_clock_div = cfg_spi_clock_div_q;
+    assign cfg_spi_clock_div = IS_TX ? FIXED_SPI_CLOCK_DIV : cfg_spi_clock_div_q;
     assign cfg_timeout_cfg   = cfg_timeout_cfg_q;
 
     always @(posedge clk or negedge rst_n) begin
@@ -127,7 +128,7 @@ module simple_reg_if #(
             cfg_retry_enable_q   <= 1'b0;
             cfg_cpu_managed_enable_q <= 1'b0;
             cfg_max_retry_q      <= 4'd0;
-            cfg_spi_clock_div_q  <= 16'd2;
+            cfg_spi_clock_div_q  <= FIXED_SPI_CLOCK_DIV;
             cfg_timeout_cfg_q    <= 32'd2000;
             start_test_pulse_q   <= 1'b0;
             clear_stats_pulse_q  <= 1'b0;
@@ -191,7 +192,7 @@ module simple_reg_if #(
                         cfg_cpu_managed_enable_q <= reg_wr_data[9];
                         cfg_max_retry_q    <= reg_wr_data[15:12];
                     end
-                    8'h10: if (IS_TX) cfg_spi_clock_div_q <= reg_wr_data[15:0];
+                    8'h10: if (!IS_TX) cfg_spi_clock_div_q <= reg_wr_data[15:0];
                     8'h14: if (IS_TX) cfg_timeout_cfg_q <= reg_wr_data;
                     default: begin
                     end
@@ -203,8 +204,8 @@ module simple_reg_if #(
                     case (reg_rd_addr)
                         8'h04: reg_rd_data_q <= {16'h0000, cfg_payload_len_q};
                         8'h08: reg_rd_data_q <= {16'h0000, cfg_packet_num_q};
-                        8'h0C: reg_rd_data_q <= {16'h0000, cfg_max_retry_q, 2'b00, cfg_cpu_managed_enable_q, cfg_retry_enable_q, cfg_pattern_type_q};
-                        8'h10: reg_rd_data_q <= {16'h0000, cfg_spi_clock_div_q};
+                        8'h0C: reg_rd_data_q <= {16'h0000, cfg_max_retry_q, 1'b0, 1'b1, cfg_cpu_managed_enable_q, cfg_retry_enable_q, cfg_pattern_type_q};
+                        8'h10: reg_rd_data_q <= {16'h0000, FIXED_SPI_CLOCK_DIV};
                         8'h14: reg_rd_data_q <= cfg_timeout_cfg_q;
                         8'h18: reg_rd_data_q <= status_value;
                         8'h20: reg_rd_data_q <= stat0;
@@ -232,7 +233,7 @@ module simple_reg_if #(
                 end else begin
                     case (reg_rd_addr)
                         8'h04: reg_rd_data_q <= status_value;
-                        8'h0C: reg_rd_data_q <= {16'h0000, cfg_max_retry_q, 2'b00, cfg_cpu_managed_enable_q, cfg_retry_enable_q, cfg_pattern_type_q};
+                        8'h0C: reg_rd_data_q <= {16'h0000, cfg_max_retry_q, 1'b0, 1'b0, cfg_cpu_managed_enable_q, cfg_retry_enable_q, cfg_pattern_type_q};
                         8'h20: reg_rd_data_q <= stat0;
                         8'h24: reg_rd_data_q <= stat1;
                         8'h28: reg_rd_data_q <= stat2;

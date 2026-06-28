@@ -10,7 +10,8 @@ registers, and read muxing for status/stat counters.
 
 Register bus: `reg_wr_en`, `reg_wr_addr`, `reg_wr_data`, `reg_rd_en`,
 `reg_rd_addr`, and `reg_rd_data`. `IS_TX` selects TX config/status map or RX
-status-only map.
+status-only map. For TX, `FIXED_SPI_CLOCK_DIV` now controls the reported SPI
+divider and writes to `0x10` are ignored.
 
 ## Timing and Reset
 
@@ -88,3 +89,17 @@ register block.
 - Confirmed the updated map with local Icarus
   `sim/run_cpu_managed_sim.sh`; clean batch delivery, retry after NACK, and
   invalid-response/drop cases pass.
+
+### 2026-06-23
+
+- Added `FIXED_SPI_CLOCK_DIV` and made TX readback at `0x10` return that
+  parameter value. TX writes to `0x10` are intentionally ignored so software can
+  no longer change SPI frequency at runtime.
+- Left non-TX behavior on the stored divider register for compatibility.
+- Local Icarus compile of the root and dual RX DMA simulation RTL passed after
+  the change.
+
+### 2026-06-24
+
+- Added TX `CFG2[10]` readback as the software-visible FIFO-only timing-variant
+  marker. RX readback keeps bit10 clear.
