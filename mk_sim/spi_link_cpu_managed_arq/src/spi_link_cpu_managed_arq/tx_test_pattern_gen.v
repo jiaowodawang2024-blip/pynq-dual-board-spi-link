@@ -20,6 +20,7 @@ module tx_test_pattern_gen (
 );
     reg        active_q;
     reg [15:0] index_q;
+    reg [15:0] payload_last_idx_q;
     reg [6:0]  prbs_q;
     reg [7:0]  payload_data_w;
 
@@ -27,7 +28,7 @@ module tx_test_pattern_gen (
 
     assign payload_valid = active_q;
     assign payload_data  = payload_data_w;
-    assign payload_last  = active_q && (index_q == (payload_len - 16'h0001));
+    assign payload_last  = active_q && (index_q == payload_last_idx_q);
     assign fire_w        = payload_valid && payload_ready;
 
     always @* begin
@@ -46,11 +47,13 @@ module tx_test_pattern_gen (
         if (!rst_n) begin
             active_q <= 1'b0;
             index_q  <= 16'h0000;
+            payload_last_idx_q <= 16'h0000;
             prbs_q   <= 7'h5A;
         end else begin
             if (start) begin
                 active_q <= (payload_len != 16'h0000);
                 index_q  <= 16'h0000;
+                payload_last_idx_q <= payload_len - 16'h0001;
                 prbs_q   <= 7'h5A ^ packet_id[6:0];
             end else if (fire_w) begin
                 prbs_q <= {prbs_q[5:0], prbs_q[6] ^ prbs_q[5]};

@@ -83,6 +83,25 @@ resetting only TX (`tx_att=360`, `tx_ack=360`, `tx_nack=0`, `last_rx=0x00000179`
 Fujitsu/VCS `+STRESS_TX_ONLY_RESET` passes 720 TX-only-reset runs with
 `fail_count=0`, `functional_fail_count=0`, and `over_13ms_count=0`.
 
+Local Icarus dual-lane RX DMA regression PASS on 2026-07-02 after restoring
+the TX PYNQ wrapper to CPU-managed `spi_link_tx_top`: default, drift/stress,
+and full `+FULL_720X4` runs all completed with 50 MHz SCLK checks and no
+functional errors. A Vivado 2020.1 200 MHz TX PYNQ implementation rebuilt the
+CPU-managed module-reference DCP but missed setup timing after route
+(`WNS=-0.864 ns`, `TNS=-57.089 ns`, 228 failing endpoints). The worst path is
+inside `spi_link_tx_top`, from `build_wr_ptr_q_reg[6]` through pointer and
+packet-ready compare logic to `packet_done_is_last_q_reg`; no board artifact
+was exported from this failed timing run.
+
+Re-run on 2026-07-02 after equivalent RTL timing cleanup for the CPU-managed
+TX path. Local dual-RX DMA simulations passed for default, drift/backpressure
+stress, and full `+FULL_720X4` cases. The focused CPU-managed script could not
+run in this environment because `vcs` is not installed. Vivado 2020.1 rebuilt
+the CPU-managed module-reference DCP and the guarded TX PYNQ 200 MHz
+implementation passed routed timing with setup slack `0.011 ns`, hold slack
+`0.051 ns`, and setup `TNS=0.000 ns`. The exported HWH reports
+`PCW_FPGA0_PERIPHERAL_FREQMHZ=200.0` and `S_AXI_ACLK=200000000`.
+
 ## Open Questions
 
 - The legacy two-FPGA functional testbench still assumes runtime
@@ -90,6 +109,31 @@ Fujitsu/VCS `+STRESS_TX_ONLY_RESET` passes 720 TX-only-reset runs with
   fixed-divider operation before it can be used as a pass/fail regression.
 
 ## Modification Log
+
+### 2026-07-02
+
+- Reworked CPU-managed timing-only decode without changing external registers,
+  packet format, software handshakes, SPI frequency, or RX behavior. Result
+  entry now uses explicit auto/CPU result-entry events, and packet-last status
+  is precomputed instead of deriving from live packet counters on the result
+  path.
+- Added internal predecode/state registers for CPU payload last index, CPU
+  build active, timeout countdown, packets-left/current-last, automatic ACK
+  gap active, and ACK sample enable. These remove high-fanout FSM and live
+  compare cones from routed 200 MHz paths.
+- CPU send path now advances the packet RAM read address from a registered
+  address and uses the predecoded last payload index.
+- Verification on final RTL: `./sim/run_dual_rx_dma_sim.sh` PASS
+  (`source_words=432`, `sclk_checks=5768/5768`); drift/backpressure stress
+  PASS (`source_words=864`, `sclk_checks=11536/11536`); `+FULL_720X4` PASS
+  (`source_words=155520`, `sclk_checks=2076480/2076480`).
+- `./sim/run_cpu_managed_sim.sh` was attempted but did not run locally because
+  `vcs` is not installed.
+- Vivado 2020.1 guarded TX PYNQ 200 MHz build passed and exported
+  `E:/Xilinx_old/pynq/spi_link_tx_pynq.bit` and `.hwh`, plus matching copies
+  under `E:/Xilinx_old/artifacts/tx`. SHA-256:
+  bit `de9d29cffa46181af84d67a4258d905e892be0605c0fa522d2add154f5870bd3`,
+  hwh `67a944b2b7b0ed97e6f5f971a85dd913429724568a80fab1b39d02978a31988d`.
 
 ### 2026-06-17
 

@@ -19,24 +19,47 @@ single-lane CPU-managed overlay remains available.
 ## Timing and Reset
 
 The wrapper logic and dual RX/SPI core remain synchronous to `S_AXI_ACLK` with
-active-low `S_AXI_ARESETN`. The Vivado BD now runs that core clock at 200 MHz
-and inserts an AXIS clock converter before AXI DMA so the DMA/HP0 backend can
-run from a 150 MHz FCLK1 domain.
+active-low `S_AXI_ARESETN`. The current AXU4EVP BOOT-compatible Vivado BD runs
+the RX/core logic, AXI-Lite control, AXI DMA S2MM, and PS HPC0 on `pl_clk0`,
+requested at 200 MHz and reported in HWH as `199998001` Hz.
 
 ## Verification Status
 
 Syntax-covered by local Icarus compile of the dual RX DMA path on 2026-06-22.
 Local Icarus compile was re-run on 2026-06-23 after the fixed TX divider and
-simulation snapshot sync. The wrapper has not yet been synthesized in the PC-B
-RX Vivado mixed-clock flow.
+simulation snapshot sync. The AXU4EVP PL0-only Vivado flow completed routed
+bitstream generation on 2026-07-01 with WNS +1.310 ns, TNS 0.000 ns, no
+failing setup endpoints, no inter-clock paths, and no DRC errors.
 
 ## Open Questions
 
-- Build the RX dual DMA PYNQ overlay on PC-B and confirm HWH includes
-  `axi_dma_0`, `axis_clock_converter_0`, FCLK0 at 200 MHz, and FCLK1 at
-  150 MHz.
+- Run AXU4EVP board smoke with the PL0-only BOOT image: first
+  `--check-iomem --dry-status` with TX disconnected, then single-lane and
+  dual-lane captures after register access is proven safe.
 
 ## Modification Log
+
+### 2026-07-01
+
+- Added an AXU4EVP ZynqMP Vivado integration path around the unchanged
+  `pynq_spi_link_rx_dual_dma_top` RTL. The first AXU4EVP attempt mirrored the
+  PYNQ dual-DMA mixed-clock structure, but the same bring-up pass later changed
+  the AXU4EVP BOOT flow to the PL0-only clocking described above.
+- Added an AXU4EVP FMC XDC and pin-map validation step for the requested J2/J3
+  FMC wiring before bitstream generation. The XDC is static because Vivado
+  managed constraints do not support sourcing a Tcl pin-map file during
+  implementation.
+- Filled the AXU4EVP FMC pin map from the schematic and Vivado part query:
+  LA20_P/E1, LA19_P/F2, LA32_P/H9, LA33_P/A2, LA01_P/L7, LA06_P/K8,
+  LA05_P/J6, LA10_P/R6, with `LVCMOS18`.
+- Added a Linux `/dev/mem` RX dual DMA capture helper and contract header for
+  the ALINX PetaLinux BOOT.BIN flow. No RTL register or packet format changed.
+- Updated the AXU4EVP Vivado integration to keep AXI DMA S2MM and PS
+  `S_AXI_HPC0_FPD` on `pl_clk0` instead of `pl_clk1`. The packaged BOOT flow
+  reuses the PRBS demo boot chain, which is known to initialize PL0; depending
+  on PL1 can leave the DMA AXI-Lite path unclocked and make Linux register
+  reads hang or raise SError. The AXU4EVP HWH guard now rejects published PL1
+  clock connections before copying artifacts.
 
 ### 2026-06-22
 

@@ -204,7 +204,7 @@ module simple_reg_if #(
                     case (reg_rd_addr)
                         8'h04: reg_rd_data_q <= {16'h0000, cfg_payload_len_q};
                         8'h08: reg_rd_data_q <= {16'h0000, cfg_packet_num_q};
-                        8'h0C: reg_rd_data_q <= {16'h0000, cfg_max_retry_q, 2'b00, cfg_cpu_managed_enable_q, cfg_retry_enable_q, cfg_pattern_type_q};
+                        8'h0C: reg_rd_data_q <= {16'h0000, cfg_max_retry_q, 1'b0, 1'b1, cfg_cpu_managed_enable_q, cfg_retry_enable_q, cfg_pattern_type_q};
                         8'h10: reg_rd_data_q <= {16'h0000, FIXED_SPI_CLOCK_DIV};
                         8'h14: reg_rd_data_q <= cfg_timeout_cfg_q;
                         8'h18: reg_rd_data_q <= status_value;
@@ -233,7 +233,7 @@ module simple_reg_if #(
                 end else begin
                     case (reg_rd_addr)
                         8'h04: reg_rd_data_q <= status_value;
-                        8'h0C: reg_rd_data_q <= {16'h0000, cfg_max_retry_q, 2'b00, cfg_cpu_managed_enable_q, cfg_retry_enable_q, cfg_pattern_type_q};
+                        8'h0C: reg_rd_data_q <= {16'h0000, cfg_max_retry_q, 1'b0, 1'b0, cfg_cpu_managed_enable_q, cfg_retry_enable_q, cfg_pattern_type_q};
                         8'h20: reg_rd_data_q <= stat0;
                         8'h24: reg_rd_data_q <= stat1;
                         8'h28: reg_rd_data_q <= stat2;

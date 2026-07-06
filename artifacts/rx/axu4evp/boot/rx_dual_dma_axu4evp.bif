@@ -1,0 +1,9 @@
+the_ROM_image:
+{
+    [fsbl_config] a53_x64
+    [bootloader] components/fsbl.elf
+    [pmufw_image] components/pmufw.elf
+    [destination_device=pl] ../spi_link_rx_dual_dma_axu4evp.bit
+    [destination_cpu=a53-0, exception_level=el-3, trustzone] components/bl31.elf
+    [destination_cpu=a53-0, exception_level=el-2] components/u-boot.elf
+}

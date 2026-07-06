@@ -44,6 +44,7 @@ ifeq ($(EDA_TYP), cds)
                   +nctop+$(SIM_TOP)
 else
     EDA_OPT_SIM = -full64              \
+                  -top $(SIM_TOP)     \
                   -error=noMPD         \
 				  +fsdb+functions      \
 #                  ${novas_args}              \

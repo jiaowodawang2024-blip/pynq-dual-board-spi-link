@@ -2,31 +2,55 @@ set script_dir [file dirname [file normalize [info script]]]
 set repo_root [file normalize [file join $script_dir ../..]]
 source [file join $script_dir create_rx_dual_dma_pynq_project.tcl]
 
+proc hwh_param_value {data name} {
+    if {[regexp [format {<PARAMETER[^>]*NAME="%s"[^>]*VALUE="([^"]+)"} $name] $data -> value]} {
+        return $value
+    }
+    if {[regexp [format {<PARAMETER[^>]*VALUE="([^"]+)"[^>]*NAME="%s"} $name] $data -> value]} {
+        return $value
+    }
+    return ""
+}
+
+proc hwh_port_clk_hz {data name} {
+    if {[regexp [format {<PORT[^>]*NAME="%s"[^>]*CLKFREQUENCY="([^"]+)"} $name] $data -> value]} {
+        return $value
+    }
+    if {[regexp [format {<PORT[^>]*CLKFREQUENCY="([^"]+)"[^>]*NAME="%s"} $name] $data -> value]} {
+        return $value
+    }
+    return ""
+}
+
+proc assert_numeric_near {label actual expected tolerance unit} {
+    if {$actual eq ""} {
+        error "$label is missing from HWH"
+    }
+    if {[catch {expr {abs(double($actual) - double($expected))}} delta]} {
+        error "$label is not numeric in HWH: $actual"
+    }
+    if {$delta > $tolerance} {
+        error "$label is $actual $unit, expected near $expected $unit (+/- $tolerance)"
+    }
+}
+
 proc assert_dual_rx_hwh_mixed_clocks {hwh_file} {
     set fh [open $hwh_file r]
     set data [read $fh]
     close $fh
-    if {![regexp {<PARAMETER[^>]*NAME="PCW_FPGA0_PERIPHERAL_FREQMHZ"[^>]*VALUE="200(\.0+)?"} $data]} {
-        error "$hwh_file does not report PCW_FPGA0_PERIPHERAL_FREQMHZ=200.0"
-    }
-    if {![regexp {<PARAMETER[^>]*NAME="PCW_FPGA1_PERIPHERAL_FREQMHZ"[^>]*VALUE="142\.857[0-9]*"} $data]} {
-        error "$hwh_file does not report PCW_FPGA1_PERIPHERAL_FREQMHZ=142.857 MHz"
-    }
-    if {![regexp {<PARAMETER[^>]*NAME="PCW_ACT_FPGA1_PERIPHERAL_FREQMHZ"[^>]*VALUE="142\.857[0-9]*"} $data]} {
-        error "$hwh_file does not report actual PCW_ACT_FPGA1_PERIPHERAL_FREQMHZ=142.857 MHz"
-    }
-    if {![regexp {<PORT[^>]*NAME="FCLK_CLK1"[^>]*CLKFREQUENCY="142857132"} $data] &&
-        ![regexp {<PORT[^>]*CLKFREQUENCY="142857132"[^>]*NAME="FCLK_CLK1"} $data]} {
-        error "$hwh_file does not report actual FCLK_CLK1 CLKFREQUENCY=142857132"
-    }
-    if {![regexp {<PORT[^>]*NAME="S_AXI_HP0_ACLK"[^>]*CLKFREQUENCY="142857132"} $data] &&
-        ![regexp {<PORT[^>]*CLKFREQUENCY="142857132"[^>]*NAME="S_AXI_HP0_ACLK"} $data]} {
-        error "$hwh_file does not report actual S_AXI_HP0_ACLK CLKFREQUENCY=142857132"
-    }
-    if {![regexp {<PORT[^>]*NAME="S_AXI_ACLK"[^>]*CLKFREQUENCY="200000000"} $data] &&
-        ![regexp {<PORT[^>]*CLKFREQUENCY="200000000"[^>]*NAME="S_AXI_ACLK"} $data]} {
-        error "$hwh_file does not report RX S_AXI_ACLK CLKFREQUENCY=200000000"
-    }
+    assert_numeric_near "PCW_FPGA0_PERIPHERAL_FREQMHZ" \
+        [hwh_param_value $data PCW_FPGA0_PERIPHERAL_FREQMHZ] 200.0 0.001 "MHz"
+    # Vivado/PS integer dividers can report an actual clock slightly below the requested 142.857132 MHz.
+    assert_numeric_near "PCW_FPGA1_PERIPHERAL_FREQMHZ" \
+        [hwh_param_value $data PCW_FPGA1_PERIPHERAL_FREQMHZ] 142.857132 0.01 "MHz"
+    assert_numeric_near "PCW_ACT_FPGA1_PERIPHERAL_FREQMHZ" \
+        [hwh_param_value $data PCW_ACT_FPGA1_PERIPHERAL_FREQMHZ] 142.857132 0.01 "MHz"
+    assert_numeric_near "FCLK_CLK1 CLKFREQUENCY" \
+        [hwh_port_clk_hz $data FCLK_CLK1] 142857132 10000 "Hz"
+    assert_numeric_near "S_AXI_HP0_ACLK CLKFREQUENCY" \
+        [hwh_port_clk_hz $data S_AXI_HP0_ACLK] 142857132 10000 "Hz"
+    assert_numeric_near "S_AXI_ACLK CLKFREQUENCY" \
+        [hwh_port_clk_hz $data S_AXI_ACLK] 200000000 1000 "Hz"
     if {![regexp {axi_dma_0} $data]} {
         error "$hwh_file does not include axi_dma_0"
     }

@@ -7,9 +7,11 @@ $PRJ_DIR/src/spi_link_cpu_managed_arq/rx_pattern_checker.v
 $PRJ_DIR/src/spi_link_cpu_managed_arq/rx_stat_counter.v
 $PRJ_DIR/src/spi_link_cpu_managed_arq/simple_reg_if.v
 $PRJ_DIR/src/spi_link_cpu_managed_arq/spi_link_rx_top.v
+$PRJ_DIR/src/spi_link_cpu_managed_arq/spi_link_tx_fifo_auto_top.v
 $PRJ_DIR/src/spi_link_cpu_managed_arq/spi_link_tx_top.v
 $PRJ_DIR/src/spi_link_cpu_managed_arq/spi_master_phy.v
 $PRJ_DIR/src/spi_link_cpu_managed_arq/spi_slave_phy.v
+$PRJ_DIR/src/spi_link_cpu_managed_arq/sync_sdp_byte_ram.v
 $PRJ_DIR/src/spi_link_cpu_managed_arq/tx_packet_builder.v
 $PRJ_DIR/src/spi_link_cpu_managed_arq/tx_stat_counter.v
 $PRJ_DIR/src/spi_link_cpu_managed_arq/tx_test_pattern_gen.v

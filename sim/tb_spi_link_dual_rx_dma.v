@@ -2,8 +2,9 @@
 // tb_spi_link_dual_rx_dma.v
 //
 // Dual TX boards to one hardware-managed RX with AXI-Stream DDR record output.
-// The bench intentionally runs the SPI cores and the DMA-side AXIS sink in
-// separate clock domains to expose CDC, backpressure, and phase issues.
+// The default clock model matches the AXU4EVP PL0-only design: RX/core and
+// DMA-side AXIS use one PL clock while the two TX boards remain asynchronous.
+// Optional plusargs can re-enable the older mixed-DMA-clock stress model.
 //------------------------------------------------------------------------------
 
 `timescale 1ns/1ps
@@ -54,6 +55,8 @@ module tb_spi_link_dual_rx_dma;
     localparam RX_LANE1_CRC_ERR    = 8'h5C;
     localparam RX_LANE0_HDR_ERR    = 8'h60;
     localparam RX_LANE1_HDR_ERR    = 8'h64;
+    localparam RX_LANE0_PAY_ERR    = 8'h68;
+    localparam RX_LANE1_PAY_ERR    = 8'h6C;
 
     localparam RX_CTRL_CLEAR = 32'h0000_0001;
     localparam RX_CTRL_START = 32'h0000_0004;
@@ -61,6 +64,9 @@ module tb_spi_link_dual_rx_dma;
     localparam RESP_ACK  = 8'h79;
     localparam RESP_BUSY = 8'h3C;
     localparam RECORD_MAGIC = 32'h5258_504B;
+    localparam FAULT_REGION_HEADER  = 0;
+    localparam FAULT_REGION_PAYLOAD = 1;
+    localparam FAULT_REGION_TAIL    = 2;
 
     reg tx0_clk, tx1_clk, rx_core_clk, dma_clk;
     reg tx0_rst_n, tx1_rst_n, rx_core_rst_n, dma_rst_n;
@@ -71,6 +77,8 @@ module tb_spi_link_dual_rx_dma;
     wire [31:0] tx0_debug_status, tx1_debug_status;
     wire tx0_cs_n, tx0_sclk, tx0_mosi, tx0_miso;
     wire tx1_cs_n, tx1_sclk, tx1_mosi, tx1_miso;
+    wire tx0_mosi_to_rx, tx1_mosi_to_rx;
+    wire tx0_fault_match, tx1_fault_match;
     reg [7:0] tx0_payload_data, tx1_payload_data;
     wire tx0_payload_ready, tx0_payload_active;
     wire tx1_payload_ready, tx1_payload_active;
@@ -103,6 +111,45 @@ module tb_spi_link_dual_rx_dma;
     integer rx_half_period_ps, dma_half_period_ps;
     integer enable_backpressure;
     integer enable_busy_stress;
+    integer enable_axis_cdc_stress;
+    integer tx0_sclk_period_checks;
+    integer tx1_sclk_period_checks;
+    integer sclk_error_count;
+    integer tx0_sclk_period_ok;
+    integer tx1_sclk_period_ok;
+    integer inject_spi_fault_once;
+    integer allow_nack_retry;
+    integer fault_lane;
+    integer fault_packet;
+    integer fault_region;
+    integer fault_bit_index;
+    integer expected_lane0_fault_nacks;
+    integer expected_lane1_fault_nacks;
+    integer seen_lane0_fault_nacks;
+    integer seen_lane1_fault_nacks;
+    integer expected_lane0_crc_errors;
+    integer expected_lane1_crc_errors;
+    integer expected_lane0_hdr_errors;
+    integer expected_lane1_hdr_errors;
+    integer expected_lane0_attempts;
+    integer expected_lane1_attempts;
+    integer expected_lane0_rx_packets;
+    integer expected_lane1_rx_packets;
+    realtime tx0_sclk_last_rise_ns;
+    realtime tx1_sclk_last_rise_ns;
+    reg tx0_sclk_have_last;
+    reg tx1_sclk_have_last;
+    reg [127:0] fault_region_arg;
+    reg tx0_fault_arm;
+    reg tx1_fault_arm;
+    reg tx0_fault_frame_active;
+    reg tx1_fault_frame_active;
+    reg tx0_fault_consumed;
+    reg tx1_fault_consumed;
+    reg tx0_fault_missed;
+    reg tx1_fault_missed;
+    integer tx0_fault_bit_count;
+    integer tx1_fault_bit_count;
     reg [31:0] axis_mem [0:262143];
 
     reg source_hold_valid;
@@ -127,6 +174,14 @@ module tb_spi_link_dual_rx_dma;
 `endif
 
     assign dma_axis_tready = dma_axis_ready_q;
+    assign tx0_fault_match = tx0_fault_frame_active &&
+                             !tx0_fault_consumed &&
+                             (tx0_fault_bit_count == fault_bit_index);
+    assign tx1_fault_match = tx1_fault_frame_active &&
+                             !tx1_fault_consumed &&
+                             (tx1_fault_bit_count == fault_bit_index);
+    assign tx0_mosi_to_rx = tx0_mosi ^ tx0_fault_match;
+    assign tx1_mosi_to_rx = tx1_mosi ^ tx1_fault_match;
 
     initial begin
         tx0_phase_ps = 0;
@@ -171,13 +226,24 @@ module tb_spi_link_dual_rx_dma;
     end
 
     initial begin
-        dma_phase_ps = 1500;
+        enable_axis_cdc_stress = $test$plusargs("AXIS_CDC_STRESS") ||
+                                 $test$plusargs("LEGACY_MIXED_DMA_CLK");
+
+        dma_phase_ps = 1000;
         if (!$value$plusargs("DMA_PHASE_PS=%d", dma_phase_ps)) begin
-            dma_phase_ps = 1500;
+            if (enable_axis_cdc_stress) begin
+                dma_phase_ps = 1500;
+            end else if (!$value$plusargs("RX_PHASE_PS=%d", dma_phase_ps)) begin
+                dma_phase_ps = 1000;
+            end
         end
-        dma_half_period_ps = 3500;
+        dma_half_period_ps = 2500;
         if (!$value$plusargs("DMA_HALF_PERIOD_PS=%d", dma_half_period_ps)) begin
-            dma_half_period_ps = 3500;
+            if (enable_axis_cdc_stress) begin
+                dma_half_period_ps = 3500;
+            end else if (!$value$plusargs("RX_HALF_PERIOD_PS=%d", dma_half_period_ps)) begin
+                dma_half_period_ps = 2500;
+            end
         end
         dma_clk = 1'b0;
         #(dma_phase_ps / 1000.0);
@@ -235,11 +301,11 @@ module tb_spi_link_dual_rx_dma;
         .reg_rd_data(rx_rd_data),
         .spi0_cs_n(tx0_cs_n),
         .spi0_sclk(tx0_sclk),
-        .spi0_mosi(tx0_mosi),
+        .spi0_mosi(tx0_mosi_to_rx),
         .spi0_miso(tx0_miso),
         .spi1_cs_n(tx1_cs_n),
         .spi1_sclk(tx1_sclk),
-        .spi1_mosi(tx1_mosi),
+        .spi1_mosi(tx1_mosi_to_rx),
         .spi1_miso(tx1_miso),
         .m_axis_tvalid(rx_axis_tvalid),
         .m_axis_tready(rx_axis_tready),
@@ -302,6 +368,86 @@ module tb_spi_link_dual_rx_dma;
         end
     end
 
+    always @(negedge tx0_cs_n or negedge tx0_rst_n) begin
+        if (!tx0_rst_n) begin
+            tx0_fault_frame_active <= 1'b0;
+            tx0_fault_bit_count <= 0;
+        end else if (tx0_fault_arm && !tx0_fault_consumed) begin
+            tx0_fault_frame_active <= 1'b1;
+            tx0_fault_bit_count <= 0;
+            $display("FAULT_INJECT: lane0 frame armed target_bit=%0d", fault_bit_index);
+        end
+    end
+
+    always @(posedge tx0_sclk or negedge tx0_rst_n) begin
+        if (!tx0_rst_n) begin
+            tx0_fault_consumed <= 1'b0;
+        end else if (tx0_fault_frame_active && !tx0_cs_n) begin
+            if (tx0_fault_match) begin
+                tx0_fault_consumed <= 1'b1;
+                $display("FAULT_INJECT: lane0 flipped MOSI bit %0d at t=%0t",
+                         tx0_fault_bit_count, $time);
+            end
+            tx0_fault_bit_count <= tx0_fault_bit_count + 1;
+        end
+    end
+
+    always @(posedge tx0_cs_n or negedge tx0_rst_n) begin
+        if (!tx0_rst_n) begin
+            tx0_fault_arm <= 1'b0;
+            tx0_fault_missed <= 1'b0;
+        end else begin
+            if (tx0_fault_frame_active && !tx0_fault_consumed) begin
+                tx0_fault_missed <= 1'b1;
+                $display("ERROR: lane0 fault target bit %0d was not reached",
+                         fault_bit_index);
+                error_count = error_count + 1;
+            end
+            tx0_fault_frame_active <= 1'b0;
+            tx0_fault_arm <= 1'b0;
+        end
+    end
+
+    always @(negedge tx1_cs_n or negedge tx1_rst_n) begin
+        if (!tx1_rst_n) begin
+            tx1_fault_frame_active <= 1'b0;
+            tx1_fault_bit_count <= 0;
+        end else if (tx1_fault_arm && !tx1_fault_consumed) begin
+            tx1_fault_frame_active <= 1'b1;
+            tx1_fault_bit_count <= 0;
+            $display("FAULT_INJECT: lane1 frame armed target_bit=%0d", fault_bit_index);
+        end
+    end
+
+    always @(posedge tx1_sclk or negedge tx1_rst_n) begin
+        if (!tx1_rst_n) begin
+            tx1_fault_consumed <= 1'b0;
+        end else if (tx1_fault_frame_active && !tx1_cs_n) begin
+            if (tx1_fault_match) begin
+                tx1_fault_consumed <= 1'b1;
+                $display("FAULT_INJECT: lane1 flipped MOSI bit %0d at t=%0t",
+                         tx1_fault_bit_count, $time);
+            end
+            tx1_fault_bit_count <= tx1_fault_bit_count + 1;
+        end
+    end
+
+    always @(posedge tx1_cs_n or negedge tx1_rst_n) begin
+        if (!tx1_rst_n) begin
+            tx1_fault_arm <= 1'b0;
+            tx1_fault_missed <= 1'b0;
+        end else begin
+            if (tx1_fault_frame_active && !tx1_fault_consumed) begin
+                tx1_fault_missed <= 1'b1;
+                $display("ERROR: lane1 fault target bit %0d was not reached",
+                         fault_bit_index);
+                error_count = error_count + 1;
+            end
+            tx1_fault_frame_active <= 1'b0;
+            tx1_fault_arm <= 1'b0;
+        end
+    end
+
     always @(posedge rx_core_clk or negedge rx_core_rst_n) begin
         if (!rx_core_rst_n) begin
             source_axis_word_count <= 0;
@@ -353,6 +499,85 @@ module tb_spi_link_dual_rx_dma;
             end else begin
                 dma_axis_ready_q <= 1'b1;
             end
+        end
+    end
+
+    task automatic check_sclk_period;
+        input integer lane;
+        input realtime last_rise_ns;
+        input integer half_period_ps;
+        output integer period_ok;
+        realtime expected_ns;
+        realtime actual_ns;
+        realtime delta_ns;
+        begin
+            period_ok = 0;
+            expected_ns = (half_period_ps * 8) / 1000.0;
+            actual_ns = $realtime - last_rise_ns;
+            delta_ns = actual_ns - expected_ns;
+            if (delta_ns < 0.0) begin
+                delta_ns = -delta_ns;
+            end
+            if (delta_ns <= 0.025) begin
+                period_ok = 1;
+            end else if (actual_ns < (expected_ns - 0.025)) begin
+                $display("ERROR: lane%0d SCLK period got %0.3f ns expected %0.3f ns",
+                         lane, actual_ns, expected_ns);
+                sclk_error_count = sclk_error_count + 1;
+                error_count = error_count + 1;
+            end
+        end
+    endtask
+
+    always @(posedge tx0_sclk or negedge tx0_rst_n) begin
+        if (!tx0_rst_n) begin
+            tx0_sclk_have_last <= 1'b0;
+            tx0_sclk_last_rise_ns <= 0.0;
+            tx0_sclk_period_ok <= 0;
+        end else if (!tx0_cs_n) begin
+            if (tx0_sclk_have_last) begin
+                check_sclk_period(0, tx0_sclk_last_rise_ns,
+                                  tx0_half_period_ps, tx0_sclk_period_ok);
+                if (tx0_sclk_period_ok) begin
+                    tx0_sclk_period_checks = tx0_sclk_period_checks + 1;
+                end
+            end
+            tx0_sclk_last_rise_ns <= $realtime;
+            tx0_sclk_have_last <= 1'b1;
+        end
+    end
+
+    always @(posedge tx0_cs_n or negedge tx0_rst_n) begin
+        if (!tx0_rst_n) begin
+            tx0_sclk_have_last <= 1'b0;
+        end else begin
+            tx0_sclk_have_last <= 1'b0;
+        end
+    end
+
+    always @(posedge tx1_sclk or negedge tx1_rst_n) begin
+        if (!tx1_rst_n) begin
+            tx1_sclk_have_last <= 1'b0;
+            tx1_sclk_last_rise_ns <= 0.0;
+            tx1_sclk_period_ok <= 0;
+        end else if (!tx1_cs_n) begin
+            if (tx1_sclk_have_last) begin
+                check_sclk_period(1, tx1_sclk_last_rise_ns,
+                                  tx1_half_period_ps, tx1_sclk_period_ok);
+                if (tx1_sclk_period_ok) begin
+                    tx1_sclk_period_checks = tx1_sclk_period_checks + 1;
+                end
+            end
+            tx1_sclk_last_rise_ns <= $realtime;
+            tx1_sclk_have_last <= 1'b1;
+        end
+    end
+
+    always @(posedge tx1_cs_n or negedge tx1_rst_n) begin
+        if (!tx1_rst_n) begin
+            tx1_sclk_have_last <= 1'b0;
+        end else begin
+            tx1_sclk_have_last <= 1'b0;
         end
     end
 
@@ -562,6 +787,40 @@ module tb_spi_link_dual_rx_dma;
         end
     endtask
 
+    task automatic arm_fault_if_selected;
+        input integer lane;
+        input integer pkt_idx;
+        begin
+            if (inject_spi_fault_once &&
+                (lane == fault_lane) &&
+                (pkt_idx == fault_packet) &&
+                !tx0_fault_consumed &&
+                !tx1_fault_consumed) begin
+                if (lane == 0) begin
+                    tx0_fault_arm = 1'b1;
+                end else begin
+                    tx1_fault_arm = 1'b1;
+                end
+                $display("FAULT_INJECT: arming lane%0d packet%0d region=%0d bit=%0d",
+                         lane, pkt_idx, fault_region, fault_bit_index);
+            end
+        end
+    endtask
+
+    function automatic is_expected_fault_nack;
+        input integer lane;
+        input integer pkt_idx;
+        begin
+            is_expected_fault_nack =
+                allow_nack_retry &&
+                inject_spi_fault_once &&
+                (lane == fault_lane) &&
+                (pkt_idx == fault_packet) &&
+                (((lane == 0) && (seen_lane0_fault_nacks == 0)) ||
+                 ((lane == 1) && (seen_lane1_fault_nacks == 0)));
+        end
+    endfunction
+
     task automatic tx_build_send_poll_accept;
         input integer lane;
         input integer pkt_idx;
@@ -572,6 +831,7 @@ module tb_spi_link_dual_rx_dma;
         begin
             tx_write(lane, TX_CTRL, TX_CTRL_BUILD);
             wait_tx_bit(lane, TX_STATUS_PACKET_READY, "packet ready");
+            arm_fault_if_selected(lane, pkt_idx);
             tx_write(lane, TX_CTRL, TX_CTRL_SEND);
             wait_tx_bit(lane, TX_STATUS_PACKET_SENT, "packet sent");
             done = 0;
@@ -589,9 +849,19 @@ module tb_spi_link_dual_rx_dma;
                     end
                     wait_lane_cycles(lane, 16);
                 end else if (status[TX_STATUS_NACK]) begin
-                    $display("ERROR: lane%0d packet%0d unexpected NACK status=0x%08x resp=0x%02x",
-                             lane, pkt_idx, status, last_resp[7:0]);
-                    error_count = error_count + 1;
+                    if (is_expected_fault_nack(lane, pkt_idx)) begin
+                        $display("FAULT_RECOVERY: lane%0d packet%0d observed expected NACK resp=0x%02x, retrying",
+                                 lane, pkt_idx, last_resp[7:0]);
+                        if (lane == 0) begin
+                            seen_lane0_fault_nacks = seen_lane0_fault_nacks + 1;
+                        end else begin
+                            seen_lane1_fault_nacks = seen_lane1_fault_nacks + 1;
+                        end
+                    end else begin
+                        $display("ERROR: lane%0d packet%0d unexpected NACK status=0x%08x resp=0x%02x",
+                                 lane, pkt_idx, status, last_resp[7:0]);
+                        error_count = error_count + 1;
+                    end
                     tx_write(lane, TX_CTRL, TX_CTRL_RETRY);
                     wait_tx_bit(lane, TX_STATUS_PACKET_SENT, "retry packet sent");
                 end else begin
@@ -770,6 +1040,22 @@ module tb_spi_link_dual_rx_dma;
         end
     endtask
 
+    task automatic expect_tx_reg;
+        input integer lane;
+        input [7:0] addr;
+        input [31:0] exp;
+        input [160*8-1:0] name;
+        reg [31:0] got;
+        begin
+            tx_read(lane, addr, got);
+            if (got !== exp) begin
+                $display("ERROR: lane%0d %0s expected %0d got %0d (0x%08x)",
+                         lane, name, exp, got, got);
+                error_count = error_count + 1;
+            end
+        end
+    endtask
+
     initial begin
         tx0_rst_n = 1'b0; tx1_rst_n = 1'b0;
         rx_core_rst_n = 1'b0; dma_rst_n = 1'b0;
@@ -790,10 +1076,50 @@ module tb_spi_link_dual_rx_dma;
         axis_word_count = 0;
         source_axis_tlast_count = 0;
         axis_tlast_count = 0;
+        tx0_sclk_period_checks = 0;
+        tx1_sclk_period_checks = 0;
+        sclk_error_count = 0;
+        tx0_sclk_period_ok = 0;
+        tx1_sclk_period_ok = 0;
+        tx0_sclk_have_last = 1'b0;
+        tx1_sclk_have_last = 1'b0;
+        tx0_sclk_last_rise_ns = 0.0;
+        tx1_sclk_last_rise_ns = 0.0;
+        inject_spi_fault_once = 0;
+        allow_nack_retry = 0;
+        fault_lane = 0;
+        fault_packet = 1;
+        fault_region = FAULT_REGION_PAYLOAD;
+        fault_bit_index = -1;
+        fault_region_arg = "PAYLOAD";
+        expected_lane0_fault_nacks = 0;
+        expected_lane1_fault_nacks = 0;
+        seen_lane0_fault_nacks = 0;
+        seen_lane1_fault_nacks = 0;
+        expected_lane0_crc_errors = 0;
+        expected_lane1_crc_errors = 0;
+        expected_lane0_hdr_errors = 0;
+        expected_lane1_hdr_errors = 0;
+        expected_lane0_attempts = 0;
+        expected_lane1_attempts = 0;
+        expected_lane0_rx_packets = 0;
+        expected_lane1_rx_packets = 0;
+        tx0_fault_arm = 1'b0;
+        tx1_fault_arm = 1'b0;
+        tx0_fault_frame_active = 1'b0;
+        tx1_fault_frame_active = 1'b0;
+        tx0_fault_consumed = 1'b0;
+        tx1_fault_consumed = 1'b0;
+        tx0_fault_missed = 1'b0;
+        tx1_fault_missed = 1'b0;
+        tx0_fault_bit_count = 0;
+        tx1_fault_bit_count = 0;
         source_hold_valid = 1'b0;
         dma_hold_valid = 1'b0;
         enable_backpressure = $test$plusargs("AXIS_BACKPRESSURE");
         enable_busy_stress = $test$plusargs("CDC_STRESS_BUSY");
+        enable_axis_cdc_stress = $test$plusargs("AXIS_CDC_STRESS") ||
+                                 $test$plusargs("LEGACY_MIXED_DMA_CLK");
 
         if ($test$plusargs("FULL_720X4")) begin
             packets_per_lane = 720 * 4;
@@ -803,6 +1129,64 @@ module tb_spi_link_dual_rx_dma;
         end
         if (!$value$plusargs("PAYLOAD_LEN=%d", payload_len)) begin
             payload_len = payload_len;
+        end
+        if (packets_per_lane < 2) begin
+            fault_packet = 0;
+        end
+        inject_spi_fault_once = $test$plusargs("INJECT_SPI_FAULT_ONCE");
+        allow_nack_retry = $test$plusargs("ALLOW_NACK_RETRY") || inject_spi_fault_once;
+        if (!$value$plusargs("FAULT_LANE=%d", fault_lane)) begin
+            fault_lane = 0;
+        end
+        if (!$value$plusargs("FAULT_PACKET=%d", fault_packet)) begin
+            fault_packet = fault_packet;
+        end
+        if ($value$plusargs("FAULT_REGION=%s", fault_region_arg)) begin
+            if (fault_region_arg == "HEADER") begin
+                fault_region = FAULT_REGION_HEADER;
+            end else if (fault_region_arg == "PAYLOAD") begin
+                fault_region = FAULT_REGION_PAYLOAD;
+            end else if (fault_region_arg == "TAIL") begin
+                fault_region = FAULT_REGION_TAIL;
+            end else begin
+                $display("ERROR: unsupported FAULT_REGION=%0s", fault_region_arg);
+                error_count = error_count + 1;
+            end
+        end
+        if (!$value$plusargs("FAULT_BIT_INDEX=%d", fault_bit_index)) begin
+            case (fault_region)
+                FAULT_REGION_HEADER: fault_bit_index = 16;
+                FAULT_REGION_PAYLOAD: fault_bit_index = (7 * 8) + 3;
+                default: fault_bit_index = (7 + payload_len) * 8;
+            endcase
+        end
+        if (inject_spi_fault_once) begin
+            if ((fault_lane != 0) && (fault_lane != 1)) begin
+                $display("ERROR: FAULT_LANE must be 0 or 1, got %0d", fault_lane);
+                error_count = error_count + 1;
+            end
+            if ((fault_packet < 0) || (fault_packet >= packets_per_lane)) begin
+                $display("ERROR: FAULT_PACKET %0d outside packet range 0..%0d",
+                         fault_packet, packets_per_lane - 1);
+                error_count = error_count + 1;
+            end
+            if ((fault_region == FAULT_REGION_PAYLOAD) && (payload_len <= 0)) begin
+                $display("ERROR: PAYLOAD fault requires PAYLOAD_LEN > 0");
+                error_count = error_count + 1;
+            end
+            if (fault_bit_index < 0) begin
+                $display("ERROR: FAULT_BIT_INDEX must be non-negative, got %0d",
+                         fault_bit_index);
+                error_count = error_count + 1;
+            end
+
+            if (fault_lane == 0) begin
+                expected_lane0_fault_nacks = 1;
+                expected_lane0_crc_errors = 1;
+            end else begin
+                expected_lane1_fault_nacks = 1;
+                expected_lane1_crc_errors = 1;
+            end
         end
         if (!$value$plusargs("TX0_PHASE_PS=%d", tx0_phase_ps)) begin
             tx0_phase_ps = 0;
@@ -814,7 +1198,11 @@ module tb_spi_link_dual_rx_dma;
             rx_phase_ps = 1000;
         end
         if (!$value$plusargs("DMA_PHASE_PS=%d", dma_phase_ps)) begin
-            dma_phase_ps = 1500;
+            if (enable_axis_cdc_stress) begin
+                dma_phase_ps = 1500;
+            end else if (!$value$plusargs("RX_PHASE_PS=%d", dma_phase_ps)) begin
+                dma_phase_ps = 1000;
+            end
         end
         if (!$value$plusargs("TX0_HALF_PERIOD_PS=%d", tx0_half_period_ps)) begin
             tx0_half_period_ps = 2500;
@@ -826,21 +1214,32 @@ module tb_spi_link_dual_rx_dma;
             rx_half_period_ps = 2500;
         end
         if (!$value$plusargs("DMA_HALF_PERIOD_PS=%d", dma_half_period_ps)) begin
-            dma_half_period_ps = 3500;
+            if (enable_axis_cdc_stress) begin
+                dma_half_period_ps = 3500;
+            end else if (!$value$plusargs("RX_HALF_PERIOD_PS=%d", dma_half_period_ps)) begin
+                dma_half_period_ps = 2500;
+            end
         end
 
         words_per_record = 4 + ((payload_len + 3) / 4);
         total_records = packets_per_lane * 2;
         expected_words = total_records * words_per_record;
+        expected_lane0_attempts = packets_per_lane + expected_lane0_fault_nacks;
+        expected_lane1_attempts = packets_per_lane + expected_lane1_fault_nacks;
+        expected_lane0_rx_packets = packets_per_lane + expected_lane0_fault_nacks;
+        expected_lane1_rx_packets = packets_per_lane + expected_lane1_fault_nacks;
 
         $display("CONFIG: tx0_half_period_ps=%0d tx1_half_period_ps=%0d rx_half_period_ps=%0d dma_half_period_ps=%0d",
                  tx0_half_period_ps, tx1_half_period_ps,
                  rx_half_period_ps, dma_half_period_ps);
         $display("CONFIG: tx0_phase_ps=%0d tx1_phase_ps=%0d rx_phase_ps=%0d dma_phase_ps=%0d",
                  tx0_phase_ps, tx1_phase_ps, rx_phase_ps, dma_phase_ps);
-        $display("CONFIG: packets_per_lane=%0d payload_len=%0d total_records=%0d expected_words=%0d backpressure=%0d busy_stress=%0d",
+        $display("CONFIG: packets_per_lane=%0d payload_len=%0d total_records=%0d expected_words=%0d backpressure=%0d busy_stress=%0d axis_cdc_stress=%0d",
                  packets_per_lane, payload_len, total_records, expected_words,
-                 enable_backpressure, enable_busy_stress);
+                 enable_backpressure, enable_busy_stress, enable_axis_cdc_stress);
+        $display("CONFIG: inject_spi_fault_once=%0d allow_nack_retry=%0d fault_lane=%0d fault_packet=%0d fault_region=%0s fault_bit_index=%0d",
+                 inject_spi_fault_once, allow_nack_retry, fault_lane,
+                 fault_packet, fault_region_arg, fault_bit_index);
         $fflush();
 
         repeat (20) @(posedge tx0_clk);
@@ -914,22 +1313,59 @@ module tb_spi_link_dual_rx_dma;
 
         verify_axis_records();
 
+        if (seen_lane0_fault_nacks != expected_lane0_fault_nacks) begin
+            $display("ERROR: lane0 expected fault NACKs got %0d expected %0d",
+                     seen_lane0_fault_nacks, expected_lane0_fault_nacks);
+            error_count = error_count + 1;
+        end
+        if (seen_lane1_fault_nacks != expected_lane1_fault_nacks) begin
+            $display("ERROR: lane1 expected fault NACKs got %0d expected %0d",
+                     seen_lane1_fault_nacks, expected_lane1_fault_nacks);
+            error_count = error_count + 1;
+        end
+        if (inject_spi_fault_once && !tx0_fault_consumed && !tx1_fault_consumed) begin
+            $display("ERROR: configured SPI fault was never consumed");
+            error_count = error_count + 1;
+        end
+
+        expect_tx_reg(0, TX_PKT_CNT, packets_per_lane, "tx packet count");
+        expect_tx_reg(1, TX_PKT_CNT, packets_per_lane, "tx packet count");
+        expect_tx_reg(0, TX_ATT_CNT, expected_lane0_attempts, "tx attempt count");
+        expect_tx_reg(1, TX_ATT_CNT, expected_lane1_attempts, "tx attempt count");
+        expect_tx_reg(0, TX_ACK_CNT, packets_per_lane, "tx ack count");
+        expect_tx_reg(1, TX_ACK_CNT, packets_per_lane, "tx ack count");
+        expect_tx_reg(0, TX_NACK_CNT, expected_lane0_fault_nacks, "tx nack count");
+        expect_tx_reg(1, TX_NACK_CNT, expected_lane1_fault_nacks, "tx nack count");
+
         expect_reg(RX_CAPTURED_RECORDS, total_records, "captured records");
         expect_reg(RX_AXIS_WORDS, expected_words, "rx source axis word count");
-        expect_reg(RX_LANE0_RX_PKT, packets_per_lane, "lane0 rx packets");
-        expect_reg(RX_LANE1_RX_PKT, packets_per_lane, "lane1 rx packets");
+        expect_reg(RX_LANE0_RX_PKT, expected_lane0_rx_packets, "lane0 rx packets");
+        expect_reg(RX_LANE1_RX_PKT, expected_lane1_rx_packets, "lane1 rx packets");
         expect_reg(RX_LANE0_ACCEPTED, packets_per_lane, "lane0 accepted");
         expect_reg(RX_LANE1_ACCEPTED, packets_per_lane, "lane1 accepted");
-        expect_reg(RX_LANE0_NACK, 32'd0, "lane0 nack");
-        expect_reg(RX_LANE1_NACK, 32'd0, "lane1 nack");
-        expect_reg(RX_LANE0_CRC_ERR, 32'd0, "lane0 crc");
-        expect_reg(RX_LANE1_CRC_ERR, 32'd0, "lane1 crc");
-        expect_reg(RX_LANE0_HDR_ERR, 32'd0, "lane0 header");
-        expect_reg(RX_LANE1_HDR_ERR, 32'd0, "lane1 header");
+        expect_reg(RX_LANE0_NACK, expected_lane0_fault_nacks, "lane0 nack");
+        expect_reg(RX_LANE1_NACK, expected_lane1_fault_nacks, "lane1 nack");
+        expect_reg(RX_LANE0_CRC_ERR, expected_lane0_crc_errors, "lane0 crc");
+        expect_reg(RX_LANE1_CRC_ERR, expected_lane1_crc_errors, "lane1 crc");
+        expect_reg(RX_LANE0_HDR_ERR, expected_lane0_hdr_errors, "lane0 header");
+        expect_reg(RX_LANE1_HDR_ERR, expected_lane1_hdr_errors, "lane1 header");
+        if (tx0_sclk_period_checks < 4) begin
+            $display("ERROR: lane0 SCLK period checks got %0d expected at least 4",
+                     tx0_sclk_period_checks);
+            error_count = error_count + 1;
+        end
+        if (tx1_sclk_period_checks < 4) begin
+            $display("ERROR: lane1 SCLK period checks got %0d expected at least 4",
+                     tx1_sclk_period_checks);
+            error_count = error_count + 1;
+        end
 
-        $display("RESULT: source_words=%0d cdc_words=%0d dma_words=%0d lane0_busy_polls=%0d lane1_busy_polls=%0d",
+        $display("RESULT: source_words=%0d cdc_words=%0d dma_words=%0d lane0_busy_polls=%0d lane1_busy_polls=%0d expected_nacks=%0d/%0d seen_nacks=%0d/%0d sclk_checks=%0d/%0d sclk_errors=%0d",
                  source_axis_word_count, cdc_output_word_count, axis_word_count,
-                 lane0_busy_seen, lane1_busy_seen);
+                 lane0_busy_seen, lane1_busy_seen,
+                 expected_lane0_fault_nacks, expected_lane1_fault_nacks,
+                 seen_lane0_fault_nacks, seen_lane1_fault_nacks,
+                 tx0_sclk_period_checks, tx1_sclk_period_checks, sclk_error_count);
         if (error_count == 0) begin
             $display("PASS");
         end else begin

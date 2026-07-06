@@ -2,8 +2,8 @@
 // pynq_spi_link_tx_top.v
 //
 // PYNQ/AXI-Lite wrapper for the two-FPGA SPI link TX demo.
-// The AXI-Lite slave maps directly to the FIFO-only TX timing variant's
-// simplified register bus so PYNQ Python can control the TX test through MMIO.
+// The AXI-Lite slave maps directly to spi_link_tx_top's simplified register
+// bus so PYNQ Python can control the TX test through MMIO.
 //------------------------------------------------------------------------------
 
 `timescale 1ns/1ps
@@ -115,7 +115,7 @@ module pynq_spi_link_tx_top #(
     );
 `endif
 
-    spi_link_tx_fifo_auto_top u_spi_link_tx_fifo_auto_top (
+    spi_link_tx_top u_spi_link_tx_top (
         .clk         (S_AXI_ACLK),
         .rst_n       (S_AXI_ARESETN),
         .reg_wr_en   (reg_wr_en_q),

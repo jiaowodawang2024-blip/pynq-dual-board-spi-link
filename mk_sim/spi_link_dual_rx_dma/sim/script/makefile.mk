@@ -25,7 +25,7 @@ ifeq ($(EDA_TYP), cds)
               $(EDA_OPT_LOG)
 else
     EDA_CMD = rm -f        synopsys_sim.setup      ;\
-              cp ./script/synopsys_sim.setup  .    ;\
+              cp ../script/synopsys_sim.setup .     ;\
               vcs                                   \
               -debug_access+all                     \
               -R                                    \
@@ -44,6 +44,7 @@ ifeq ($(EDA_TYP), cds)
                   +nctop+$(SIM_TOP)
 else
     EDA_OPT_SIM = -full64              \
+                  -top $(SIM_TOP)     \
                   -error=noMPD         \
 				  +fsdb+functions      \
 #                  ${novas_args}              \

@@ -649,10 +649,10 @@ class SpiLinkTxController:
         )
         return self.decode_status(), counters, metrics
 
-    def run_720x8_cpu_managed(
+    def run_720x4_cpu_managed(
         self,
         rounds=720,
-        frames_per_round=8,
+        frames_per_round=4,
         payload_len=90,
         pattern_type=0x00,
         max_retry=3,
@@ -662,6 +662,8 @@ class SpiLinkTxController:
         poll_interval_s=0.0,
         deadline_ms=7.0,
         clear=True,
+        reset_before_run=True,
+        reset_sleep_s=0.001,
         progress_every=10,
         verbose=False,
         trace_timing=False,
@@ -680,6 +682,11 @@ class SpiLinkTxController:
         if payload_len < 0 or payload_len > 0xFFFF:
             raise ValueError("payload_len must fit in 16 bits")
 
+        if reset_before_run:
+            print("TX reset before run: sw_reset sleep_s={:.6f}".format(float(reset_sleep_s)))
+            self.sw_reset()
+            time.sleep(float(reset_sleep_s))
+
         self.configure_cpu_managed(
             payload_len=payload_len,
             packet_num=total_packets,
@@ -691,7 +698,7 @@ class SpiLinkTxController:
         )
 
         print(
-            "TX 720x8 CPU-managed: rounds={} frames_per_round={} "
+            "TX 720x4 CPU-managed: rounds={} frames_per_round={} "
             "payload_len={} total_packets={} core_clk_hz={} spi_clock_div={} "
             "estimated_sclk_hz={:.3f} deadline_ms={:.3f}".format(
                 rounds,
@@ -918,7 +925,7 @@ class SpiLinkTxController:
         metrics["final_pass"] = final_pass
         self.print_metrics(metrics, retry_enable=True)
         print(
-            "TX 720x8 summary: packets={} rounds={} deadline_fail_rounds={} "
+            "TX 720x4 summary: packets={} rounds={} deadline_fail_rounds={} "
             "max_round_ms={:.3f} avg_round_ms={:.3f} elapsed_s={:.6f} "
             "software_retry_cnt={} software_fail_cnt={} busy_response_cnt={} "
             "nack_result_cnt={} timeout_result_cnt={} invalid_response_cnt={} "
@@ -947,6 +954,9 @@ class SpiLinkTxController:
         )
         return self.decode_status(), counters, metrics
 
+    def run_720x8_cpu_managed(self, *args, **kwargs):
+        return self.run_720x4_cpu_managed(*args, **kwargs)
+
 def load_controller(
     bitfile="spi_link_tx_pynq.bit",
     ip_name=None,
@@ -970,9 +980,10 @@ if __name__ == "__main__":
     parser.add_argument("--base-addr", type=_parse_int, default=None)
     parser.add_argument("--addr-range", type=_parse_int, default=0x10000)
     parser.add_argument("--no-download", action="store_true")
-    parser.add_argument("--run-720x8", action="store_true")
+    parser.add_argument("--run-720x4", action="store_true")
+    parser.add_argument("--run-720x8", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--rounds", type=int, default=720)
-    parser.add_argument("--frames-per-round", type=int, default=8)
+    parser.add_argument("--frames-per-round", type=int, default=4)
     parser.add_argument("--payload-len", type=int, default=90)
     parser.add_argument("--pattern-type", type=_parse_int, default=0x00)
     parser.add_argument("--max-retry", type=int, default=3)
@@ -981,6 +992,9 @@ if __name__ == "__main__":
     parser.add_argument("--per-packet-timeout-s", type=float, default=1.0)
     parser.add_argument("--poll-interval-s", type=float, default=0.0)
     parser.add_argument("--deadline-ms", type=float, default=7.0)
+    parser.add_argument("--reset-before-run", dest="reset_before_run", action="store_true", default=True)
+    parser.add_argument("--no-reset-before-run", dest="reset_before_run", action="store_false")
+    parser.add_argument("--reset-sleep-s", type=float, default=0.001)
     parser.add_argument("--progress-every", type=int, default=10)
     parser.add_argument("--trace-timing", action="store_true")
     parser.add_argument("--trace-slow-ms", type=float, default=7.0)
@@ -994,8 +1008,8 @@ if __name__ == "__main__":
         addr_range=args.addr_range,
         download=not args.no_download,
     )
-    if args.run_720x8:
-        _, _, metrics = ctrl.run_720x8_cpu_managed(
+    if args.run_720x4 or args.run_720x8:
+        _, _, metrics = ctrl.run_720x4_cpu_managed(
             rounds=args.rounds,
             frames_per_round=args.frames_per_round,
             payload_len=args.payload_len,
@@ -1006,6 +1020,8 @@ if __name__ == "__main__":
             per_packet_timeout_s=args.per_packet_timeout_s,
             poll_interval_s=args.poll_interval_s,
             deadline_ms=args.deadline_ms,
+            reset_before_run=args.reset_before_run,
+            reset_sleep_s=args.reset_sleep_s,
             progress_every=args.progress_every,
             verbose=args.verbose,
             trace_timing=args.trace_timing,

@@ -19,6 +19,18 @@ return data one cycle later through AXI read response.
 
 ## Verification Status
 
+2026-07-02: Wrapper compile is covered by the dual-lane RX DMA Icarus
+regression after switching the instantiated TX core back to
+`spi_link_tx_top`. The default, drift/stress, and full 720x4 runs all printed
+`PASS`.
+
+2026-07-02: Vivado 2020.1 rebuilt the TX PYNQ module-reference OOC DCP with
+the CPU-managed `spi_link_tx_top` hierarchy and implemented the 200 MHz PYNQ
+TX design. The BD/HWH clock guard confirmed `S_AXI_ACLK` at 200 MHz, but the
+routed implementation missed setup timing (`WNS=-0.864 ns`, `TNS=-57.089 ns`,
+228 failing endpoints), so the export guard blocked copying a new board
+artifact to the PYNQ directory.
+
 2026-05-31: Icarus Verilog compile check passed for `pynq_spi_link_tx_top`
 with its TX core dependencies. The existing two-FPGA RTL simulation still
 prints `PASS`; board VIO wrappers are excluded from pure Icarus builds because
@@ -36,6 +48,16 @@ core register bus.
 - None recorded.
 
 ## Modification Log
+
+### 2026-07-02
+
+- Restored the PYNQ TX wrapper to instantiate CPU-managed `spi_link_tx_top`
+  instead of the FIFO-only timing-experiment `spi_link_tx_fifo_auto_top`.
+- Kept the AXI-Lite/MMIO register interface and software-visible CLI/control
+  flow unchanged.
+- Added a Vivado fallback OOC DCP rebuild flow for the existing
+  `E:/Xilinx_old` TX project and strengthened the implementation script so
+  generated bitstreams are not exported unless routed timing is clean.
 
 ### 2026-06-24
 

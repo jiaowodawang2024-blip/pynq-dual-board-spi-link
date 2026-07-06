@@ -4,13 +4,17 @@ __pycache__/
 .ipynb_checkpoints/
 
 # Simulation
+build/reports/
 build/sim/
+dist/
 simv
 simv_*
 *.vvp
 *.vcd
 *.fst
 *.fsdb
+*.ext4
+*.img
 *.log
 ucli.key
 csrc/
@@ -24,6 +28,7 @@ build/vivado/
 *.jou
 *.str
 *.backup.*
+artifacts/rx/axu4evp/boot/*_bootgen.bif
 *.cache/
 *.gen/
 *.hw/
